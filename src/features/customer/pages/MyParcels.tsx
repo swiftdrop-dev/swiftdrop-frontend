@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense, lazy } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Search, Package, FileText, Download, Star } from "lucide-react";
 
@@ -16,7 +16,11 @@ import { downloadReceipt } from "../services/receipt";
 
 import type { Parcel, ParcelStatus, ParcelSize, Address, StatusEvent } from "../../../types/global.types";
 import { trackingApi } from "../../tracking/api/tracking.api";
+import { useLiveTracking } from "../../tracking/hooks/useLiveTracking";
 import "../customer.css";
+
+// Leaflet is only downloaded when a courier position is actually shown.
+const CourierLiveMap = lazy(() => import("../../tracking/components/CourierLiveMap"));
 
 function parseAddress(addrStr?: string): Address {
   if (!addrStr) return { street: "", city: "", district: "" };
@@ -102,69 +106,79 @@ const MyParcels: React.FC = () => {
   const [timelineEvents, setTimelineEvents] = useState<StatusEvent[]>([]);
   const [trackingLoading, setTrackingLoading] = useState(false);
 
+  // Live tracking: status changes trigger a silent refetch; the courier position streams straight to the map.
+  const liveTracking = useLiveTracking(selectedParcel?.trackingNumber, "owner");
+  const isLive = liveTracking.streamState === "live";
+  const selectedTrackingNumber = selectedParcel?.trackingNumber;
+  const selectedIsTerminal = !!selectedParcel && ["delivered", "cancelled", "returned"].includes(selectedParcel.status);
+
+  const fetchTimeline = useCallback(async (isSilent: boolean, isCancelled: () => boolean) => {
+    if (!selectedParcel) return;
+    try {
+      if (!isSilent) {
+        setTrackingLoading(true);
+      }
+      let trackingData;
+      try {
+        trackingData = await trackingApi.getCustomerTracking(selectedParcel.trackingNumber);
+      } catch {
+        trackingData = await trackingApi.getPublicTracking(selectedParcel.trackingNumber);
+      }
+      if (!isCancelled() && trackingData?.timeline) {
+        const events = trackingData.timeline.map((item) => ({
+          status: mapStatus(item.status),
+          timestamp: item.timestamp,
+          note: item.description || item.title,
+          location: item.location || undefined,
+        }));
+        if (events.length > 0) {
+          setTimelineEvents(events);
+        } else {
+          setTimelineEvents(selectedParcel.statusHistory);
+        }
+        if (trackingData.status) {
+          const mapped = mapStatus(trackingData.status);
+          setSelectedParcel((prev) => prev && prev.status !== mapped ? { ...prev, status: mapped } : prev);
+        }
+      }
+    } catch {
+      if (!isCancelled()) {
+        setTimelineEvents(selectedParcel.statusHistory);
+      }
+    } finally {
+      if (!isCancelled() && !isSilent) {
+        setTrackingLoading(false);
+      }
+    }
+    // Re-created only when another parcel is opened; status changes must not re-trigger fetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTrackingNumber]);
+
+  // Initial load, then a silent refresh whenever the live stream reports a change.
   useEffect(() => {
-    if (!selectedParcel) {
+    if (!selectedTrackingNumber) {
       setTimelineEvents([]);
       return;
     }
-    let isCancelled = false;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
-
-    const fetchTimeline = async (isSilent = false) => {
-      try {
-        if (!isSilent) {
-          setTrackingLoading(true);
-        }
-        let trackingData;
-        try {
-          trackingData = await trackingApi.getCustomerTracking(selectedParcel.trackingNumber);
-        } catch {
-          trackingData = await trackingApi.getPublicTracking(selectedParcel.trackingNumber);
-        }
-        if (!isCancelled && trackingData?.timeline) {
-          const events = trackingData.timeline.map((item) => ({
-            status: mapStatus(item.status),
-            timestamp: item.timestamp,
-            note: item.description || item.title,
-            location: item.location || undefined,
-          }));
-          if (events.length > 0) {
-            setTimelineEvents(events);
-          } else {
-            setTimelineEvents(selectedParcel.statusHistory);
-          }
-          if (trackingData.status) {
-            const mapped = mapStatus(trackingData.status);
-            setSelectedParcel((prev) => prev && prev.status !== mapped ? { ...prev, status: mapped } : prev);
-          }
-        }
-      } catch {
-        if (!isCancelled) {
-          setTimelineEvents(selectedParcel.statusHistory);
-        }
-      } finally {
-        if (!isCancelled && !isSilent) {
-          setTrackingLoading(false);
-        }
-      }
-    };
-
-    fetchTimeline(false);
-
-    const isTerminal = ["delivered", "cancelled", "returned"].includes(selectedParcel.status);
-    if (!isTerminal) {
-      pollTimer = setInterval(() => {
-        fetchTimeline(true);
-      }, 15000);
-    }
-
+    let cancelled = false;
+    fetchTimeline(liveTracking.revision > 0, () => cancelled);
     return () => {
-      isCancelled = true;
-      if (pollTimer) {
-        clearInterval(pollTimer);
-      }
+      cancelled = true;
     };
-  }, [selectedParcel?.trackingNumber]);
+  }, [selectedTrackingNumber, liveTracking.revision, fetchTimeline]);
+
+  // Fallback polling, only while the live stream is unavailable.
+  useEffect(() => {
+    if (!selectedTrackingNumber || isLive || selectedIsTerminal) return;
+    let cancelled = false;
+    const pollTimer = setInterval(() => {
+      fetchTimeline(true, () => cancelled);
+    }, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(pollTimer);
+    };
+  }, [selectedTrackingNumber, isLive, selectedIsTerminal, fetchTimeline]);
 
   const [showReceipt, setShowReceipt] =
     useState<Parcel | null>(null);
@@ -684,6 +698,22 @@ const MyParcels: React.FC = () => {
             {trackingLoading && (
               <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
                 Loading live tracking events...
+              </p>
+            )}
+
+            {liveTracking.locationSharingActive && liveTracking.courierLocation && (
+              <Suspense
+                fallback={
+                  <p style={{ fontSize: 12, color: "var(--text-muted)" }}>Loading courier map...</p>
+                }
+              >
+                <CourierLiveMap location={liveTracking.courierLocation} />
+              </Suspense>
+            )}
+
+            {isLive && (
+              <p style={{ fontSize: 11, color: "var(--text-muted)", margin: "0 0 8px" }} role="status">
+                ● Live updates on
               </p>
             )}
 

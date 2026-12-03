@@ -355,7 +355,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
             <div ref={messagesEndRef} />
           </div>
 
-          // Limit reached banner 
+           
           {isLimitReached && (
             <div
               style={{
@@ -377,7 +377,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
             </div>
           )}
 
-          // Error banner
+          
           {limitError && !isLimitReached && (
             <div
               style={{
