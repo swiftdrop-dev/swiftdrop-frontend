@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { trackingApi, type PublicTrackingData, type TrackingTimelineItem } from "../api/tracking.api";
+import { useLiveTracking } from "../hooks/useLiveTracking";
 import type { ParcelStatus } from "../../../types/global.types";
 import {
   StatusBadge,
@@ -120,11 +121,22 @@ const PublicTracking: React.FC = () => {
     }
   }, [initialQuery, performLookup]);
 
-  // Automatic HTTP polling for active non-terminal parcels with cleanup on unmount
+  // Live status updates (public stream: status only, never courier location).
+  const isTerminal = !!result && ["delivered", "cancelled", "returned"].includes(result.status);
+  const liveTracking = useLiveTracking(result && !isTerminal ? result.trackingNumber : null, "public");
+  const isLive = liveTracking.streamState === "live";
+
   useEffect(() => {
-    if (!result?.trackingNumber) return;
-    const isTerminal = ["delivered", "cancelled", "returned"].includes(result.status);
-    if (isTerminal) return;
+    if (liveTracking.revision > 0 && result?.trackingNumber) {
+      performLookup(result.trackingNumber, true);
+    }
+    // Only a new live revision should trigger a refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveTracking.revision]);
+
+  // Fallback HTTP polling for active parcels while the live stream is unavailable
+  useEffect(() => {
+    if (!result?.trackingNumber || isTerminal || isLive) return;
 
     const intervalId = setInterval(() => {
       performLookup(result.trackingNumber, true);
@@ -133,7 +145,7 @@ const PublicTracking: React.FC = () => {
     return () => {
       clearInterval(intervalId);
     };
-  }, [result?.trackingNumber, result?.status, performLookup]);
+  }, [result?.trackingNumber, isTerminal, isLive, performLookup]);
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
