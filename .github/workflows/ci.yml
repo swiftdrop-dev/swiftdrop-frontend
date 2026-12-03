@@ -26,5 +26,18 @@ jobs:
       - name: Run Linter
         run: npm run lint
 
+      - name: Run Unit Tests
+        run: npm test
+
       - name: Typecheck and Build Production Bundle
         run: npm run build
+
+      - name: Build container image
+        run: |
+          tag="$(tr -d '[:space:]' < IMAGE_TAG)"
+          test "$tag" != "latest"
+          docker build \
+            --tag "swiftdrop/frontend:${tag}" \
+            --build-arg VITE_API_BASE_URL=/api/v1 \
+            --build-arg VITE_GOOGLE_CLIENT_ID= \
+            .
