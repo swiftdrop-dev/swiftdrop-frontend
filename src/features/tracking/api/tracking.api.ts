@@ -31,18 +31,23 @@ export interface CustomerTrackingData {
   timeline: TrackingTimelineItem[];
 }
 
+
+function withStatus<T extends { status: string }>(data: T & { currentStatus?: string }): T {
+  return { ...data, status: data.status ?? data.currentStatus ?? '' };
+}
+
 export const trackingApi = {
   getPublicTracking: async (trackingNumber: string): Promise<PublicTrackingData> => {
     const response = await apiClient.get<PublicTrackingData>(
       `/tracking/public/${encodeURIComponent(trackingNumber.trim())}`
     );
-    return response.data;
+    return withStatus(response.data);
   },
 
   getCustomerTracking: async (trackingNumber: string): Promise<CustomerTrackingData> => {
     const response = await apiClient.get<CustomerTrackingData>(
       `/tracking/${encodeURIComponent(trackingNumber.trim())}`
     );
-    return response.data;
+    return withStatus(response.data);
   },
 };
