@@ -44,8 +44,9 @@ export default function MerchantWebhooksPage() {
   const [selectedDelivery, setSelectedDelivery] = useState<WebhookDeliveryDetail | null>(null);
   const [payloadCopied, setPayloadCopied] = useState(false);
 
-  // Register Modal state
+  // Register / Edit Modal state
   const [showRegisterDialog, setShowRegisterDialog] = useState(false);
+  const [editingEndpoint, setEditingEndpoint] = useState<WebhookEndpoint | null>(null);
   const [registerUrl, setRegisterUrl] = useState('');
   const [registerDescription, setRegisterDescription] = useState('');
   const [registerEvents, setRegisterEvents] = useState<WebhookEventType[]>(
@@ -53,6 +54,9 @@ export default function MerchantWebhooksPage() {
   );
   const [registering, setRegistering] = useState(false);
   const [registerError, setRegisterError] = useState<string | null>(null);
+
+  const isLocalDevReceiver = (value: string) =>
+    import.meta.env.DEV && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(value.trim());
 
   // Secret reveal modal state
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
@@ -118,11 +122,12 @@ export default function MerchantWebhooksPage() {
     e.preventDefault();
     if (!merchantId) return;
 
-    if (!registerUrl.trim()) {
+    const trimmedUrl = registerUrl.trim();
+    if (!trimmedUrl) {
       setRegisterError('Webhook URL is required.');
       return;
     }
-    if (!registerUrl.startsWith('https://')) {
+    if (!trimmedUrl.startsWith('https://') && !isLocalDevReceiver(trimmedUrl)) {
       setRegisterError('Webhook URL must use the HTTPS protocol (https://).');
       return;
     }
@@ -134,17 +139,26 @@ export default function MerchantWebhooksPage() {
     setRegistering(true);
     setRegisterError(null);
     try {
-      const created = await merchantWebhooksApi.registerEndpoint(merchantId, {
-        url: registerUrl.trim(),
-        description: registerDescription.trim() || undefined,
-        subscribedEvents: registerEvents,
-      });
+      if (editingEndpoint) {
+        await merchantWebhooksApi.updateEndpoint(merchantId, editingEndpoint.id, {
+          url: trimmedUrl,
+          description: registerDescription.trim() || undefined,
+          subscribedEvents: registerEvents,
+        });
+      } else {
+        const created = await merchantWebhooksApi.registerEndpoint(merchantId, {
+          url: trimmedUrl,
+          description: registerDescription.trim() || undefined,
+          subscribedEvents: registerEvents,
+        });
+        setRevealedSecret(created.secret);
+      }
 
       setShowRegisterDialog(false);
+      setEditingEndpoint(null);
       setRegisterUrl('');
       setRegisterDescription('');
       setRegisterEvents(ALL_WEBHOOK_EVENT_TYPES.map((e) => e.type));
-      setRevealedSecret(created.secret);
       await fetchEndpoints();
     } catch (err: any) {
       setRegisterError(err?.response?.data?.message || err?.message || 'Failed to register webhook');
@@ -237,6 +251,10 @@ export default function MerchantWebhooksPage() {
           style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           disabled={!isApproved}
           onClick={() => {
+            setEditingEndpoint(null);
+            setRegisterUrl('');
+            setRegisterDescription('');
+            setRegisterEvents(ALL_WEBHOOK_EVENT_TYPES.map((e) => e.type));
             setRegisterError(null);
             setShowRegisterDialog(true);
           }}
@@ -382,6 +400,21 @@ export default function MerchantWebhooksPage() {
                     </div>
 
                     <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ fontSize: '13px' }}
+                        onClick={() => {
+                          setEditingEndpoint(ep);
+                          setRegisterUrl(ep.url);
+                          setRegisterDescription(ep.description || '');
+                          setRegisterEvents(ep.subscribedEvents as WebhookEventType[]);
+                          setRegisterError(null);
+                          setShowRegisterDialog(true);
+                        }}
+                      >
+                        Edit
+                      </button>
                       <button
                         type="button"
                         className="btn btn-secondary"
@@ -613,9 +646,15 @@ export default function MerchantWebhooksPage() {
         </div>
       )}
 
-      {/* Register Webhook Modal */}
+      {/* Register / Edit Webhook Modal */}
       {showRegisterDialog && (
-        <MerchantDialog title="Register Webhook Endpoint" onClose={() => setShowRegisterDialog(false)}>
+        <MerchantDialog
+          title={editingEndpoint ? 'Edit Webhook Endpoint' : 'Register Webhook Endpoint'}
+          onClose={() => {
+            setShowRegisterDialog(false);
+            setEditingEndpoint(null);
+          }}
+        >
           <form onSubmit={handleRegister}>
             <p style={{ margin: '0 0 16px 0', fontSize: '14px', color: 'var(--text-secondary, #64748b)' }}>
               Configure your server endpoint to receive parcel lifecycle event updates. Your endpoint must accept JSON HTTP POST requests.
@@ -643,6 +682,16 @@ export default function MerchantWebhooksPage() {
               <span style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', display: 'block', marginTop: '4px' }}>
                 HTTPS is required. SSRF protection prohibits localhost, private RFC-1918, and internal addresses.
               </span>
+              {import.meta.env.DEV && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ fontSize: '12px', padding: '4px 8px', marginTop: '6px' }}
+                  onClick={() => setRegisterUrl('http://127.0.0.1:9091/webhooks/swiftdrop')}
+                >
+                  Use local mock receiver (http://127.0.0.1:9091/webhooks/swiftdrop)
+                </button>
+              )}
             </div>
 
             <div style={{ marginBottom: '14px' }}>
@@ -724,11 +773,20 @@ export default function MerchantWebhooksPage() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowRegisterDialog(false)}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setShowRegisterDialog(false);
+                  setEditingEndpoint(null);
+                }}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={registering}>
-                {registering ? 'Registering...' : 'Register Endpoint'}
+                {registering
+                  ? editingEndpoint ? 'Saving...' : 'Registering...'
+                  : editingEndpoint ? 'Save Changes' : 'Register Endpoint'}
               </button>
             </div>
           </form>

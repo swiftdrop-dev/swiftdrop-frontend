@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMerchantIntegration } from "../integration/merchant-integration";
 import type { OrderQuery } from "../types/merchant-order.types";
-export function useMerchantOrders(query: OrderQuery) {
+export function useMerchantOrders(query: OrderQuery, enabled = true) {
   const api = useMerchantIntegration();
   return useQuery({
     queryKey: ["merchant", api.accountId, "orders", query],
     queryFn: ({ signal }) => api.orders.list(query, signal),
-    enabled: api.ordersReady || api.mode === "preview",
+    enabled: enabled && (api.ordersReady || api.mode === "preview"),
     retry: false,
   });
 }
