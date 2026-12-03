@@ -67,7 +67,7 @@ export function mapDistrictToZoneId(district: string, zones?: Zone[]): number {
   return 1;
 }
 
-// Helper to try API Gateway (8080) first, or direct pricing-service (8083) if gateway is offline
+// Pricing calls go through the configured API base URL, which is the gateway.
 async function fetchPricing(path: string, options?: RequestInit): Promise<Response> {
   const token = localStorage.getItem('swiftdrop_token');
   const headers = new Headers(options?.headers || {});
@@ -78,13 +78,7 @@ async function fetchPricing(path: string, options?: RequestInit): Promise<Respon
     ...options,
     headers,
   };
-  try {
-    const res = await fetch(`${API_BASE_URL}${path}`, mergedOptions);
-    if (res.ok || res.status < 500) return res;
-    throw new Error('Gateway returned 5xx');
-  } catch {
-    return await fetch(`http://localhost:8083/api/v1${path}`, mergedOptions);
-  }
+  return await fetch(`${API_BASE_URL}${path}`, mergedOptions);
 }
 
 export const pricingService = {
