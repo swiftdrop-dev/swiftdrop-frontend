@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import swiftDropMark from '../../assets/swiftdrop-mark.svg';
 import {
   Package, Truck, Shield, MapPin, Star,
   CheckCircle, Zap, ArrowRight, Heart,
@@ -32,7 +33,7 @@ const AboutPage: React.FC = () => {
       {/* Navbar */}
       <nav className="landing-nav landing-nav-dark">
         <Link to="/" className="brand">
-          <div className="brand-mark"><Package size={19} strokeWidth={2.25} /></div>
+          <img className="public-brand-mark" src={swiftDropMark} alt="" width="42" height="42" />
           <span className="brand-word">Swift<span>Drop</span></span>
         </Link>
         <div className="landing-nav-menu">
@@ -201,7 +202,7 @@ const AboutPage: React.FC = () => {
         <div className="container">
           <div className="landing-footer-inner">
             <Link to="/" className="brand">
-              <div className="brand-mark" style={{ width: 30, height: 30, borderRadius: 9 }}><Package size={15} /></div>
+              <img className="public-brand-mark" src={swiftDropMark} alt="" width="34" height="34" />
               <span className="brand-word" style={{ fontSize: 16 }}>Swift<span>Drop</span></span>
             </Link>
             <p>© 2024 SwiftDrop. All rights reserved. Sri Lanka's Premier Courier Platform.</p>

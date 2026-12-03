@@ -8,6 +8,7 @@ import {
 import { useAuth } from '../../features/auth/context/AuthContext';
 import type { UserRole } from '../../types/global.types';
 import { NotificationBellPopover } from '../../features/notifications/components/NotificationBellPopover';
+import swiftDropMark from '../../assets/swiftdrop-mark.svg';
 
 interface NavItem {
   to: string;
@@ -119,9 +120,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       <aside className={`dashboard-sidebar ${isOpen ? 'open' : ''}`}>
         {/* Logo */}
         <div className="sidebar-logo">
-          <div className="brand-mark">
-            <Package size={17} strokeWidth={2.25} />
-          </div>
+          <img className="sidebar-brand-mark" src={swiftDropMark} alt="" width="42" height="42" />
           <div>
             <span className="sidebar-logo-text">Swift<span>Drop</span></span>
             <span className="brand-sub">Courier OS · {user.role}</span>

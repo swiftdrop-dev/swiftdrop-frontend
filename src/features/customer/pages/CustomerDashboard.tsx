@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import {
   Package,
@@ -6,9 +6,9 @@ import {
   Clock,
   CheckCircle,
   XCircle,
-  List,
   MapPin,
-  ArrowUpRight,
+  Truck,
+  ArrowRight,
 } from "lucide-react";
 
 import DashboardLayout from "../../../components/layout/DashboardLayout";
@@ -20,7 +20,25 @@ import {
 
 import { useAuth } from "../../auth/context/AuthContext";
 import { customerParcelApi, type ParcelBookingResponse } from "../services/customer-parcel.api";
-import type { Parcel, ParcelStatus, ParcelSize, Address } from "../../../types/global.types";
+import type { Parcel, ParcelStatus, ParcelSize, Address, StatusEvent } from "../../../types/global.types";
+import { trackingApi } from "../../tracking/api/tracking.api";
+import { useLiveTracking } from "../../tracking/hooks/useLiveTracking";
+import "../customer.css";
+
+const CourierLiveMap = lazy(() => import("../../tracking/components/CourierLiveMap"));
+
+const ACTIVE_STATUSES = new Set<ParcelStatus>([
+  "pending", "assigned", "picked_up", "in_transit", "out_for_delivery",
+]);
+
+const DELIVERY_STEPS = [
+  { status: "pending", label: "Booked" },
+  { status: "assigned", label: "Courier assigned" },
+  { status: "picked_up", label: "Picked up" },
+  { status: "in_transit", label: "In transit" },
+  { status: "out_for_delivery", label: "Out for delivery" },
+  { status: "delivered", label: "Delivered" },
+] as const;
 
 function parseAddress(addrStr?: string): Address {
   if (!addrStr) return { street: "", city: "", district: "" };
@@ -85,6 +103,7 @@ const CustomerDashboard: React.FC = () => {
   const { user } = useAuth();
   const [myParcels, setMyParcels] = useState<Parcel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [trackingEvents, setTrackingEvents] = useState<StatusEvent[]>([]);
 
   const fetchParcels = useCallback(async () => {
     try {
@@ -103,6 +122,64 @@ const CustomerDashboard: React.FC = () => {
   useEffect(() => {
     fetchParcels();
   }, [fetchParcels]);
+
+  const activeParcel = [...myParcels]
+    .filter((parcel) => ACTIVE_STATUSES.has(parcel.status))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] ?? null;
+  const activeTrackingNumber = activeParcel?.trackingNumber;
+  const liveTracking = useLiveTracking(activeTrackingNumber, "owner");
+  const isLive = liveTracking.streamState === "live";
+
+  const refreshTracking = useCallback(async (trackingNumber: string, isCurrent: () => boolean) => {
+    try {
+      let data;
+      try {
+        data = await trackingApi.getCustomerTracking(trackingNumber);
+      } catch {
+        data = await trackingApi.getPublicTracking(trackingNumber);
+      }
+      if (!isCurrent()) return;
+
+      const events = (data.timeline ?? []).map((event) => ({
+        status: mapStatus(event.status),
+        timestamp: event.timestamp,
+        note: event.description || event.title,
+        location: event.location || undefined,
+      }));
+      setTrackingEvents(events);
+
+      if (data.status) {
+        const status = mapStatus(data.status);
+        setMyParcels((current) => current.map((parcel) =>
+          parcel.trackingNumber === trackingNumber ? { ...parcel, status } : parcel,
+        ));
+      }
+    } catch {
+      if (isCurrent()) setTrackingEvents([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeTrackingNumber) {
+      setTrackingEvents([]);
+      return;
+    }
+    let cancelled = false;
+    void refreshTracking(activeTrackingNumber, () => !cancelled);
+    return () => { cancelled = true; };
+  }, [activeTrackingNumber, liveTracking.revision, refreshTracking]);
+
+  useEffect(() => {
+    if (!activeTrackingNumber || isLive) return;
+    let cancelled = false;
+    const timer = window.setInterval(() => {
+      void refreshTracking(activeTrackingNumber, () => !cancelled);
+    }, 20_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeTrackingNumber, isLive, refreshTracking]);
 
   const stats = {
     total: myParcels.length,
@@ -127,57 +204,24 @@ const CustomerDashboard: React.FC = () => {
   };
 
   const recent = myParcels.slice(0, 5);
-
-  const quickActions = [
-    {
-      icon: <Package size={18} />,
-      label: "Book a Parcel",
-      description: "Send something new",
-      to: "/customer/book",
-    },
-    {
-      icon: <List size={18} />,
-      label: "My Parcels",
-      description: "View all shipments",
-      to: "/customer/parcels",
-    },
-    {
-      icon: <MapPin size={18} />,
-      label: "Track Parcel",
-      description: "Check your delivery status",
-      to: "/track",
-    },
-  ];
+  const activeStepIndex = activeParcel
+    ? DELIVERY_STEPS.findIndex((item) => item.status === activeParcel.status)
+    : -1;
+  const progressPercent = activeStepIndex < 0
+    ? 0
+    : (activeStepIndex / (DELIVERY_STEPS.length - 1)) * 100;
 
   return (
     <DashboardLayout>
-      {/* Welcome banner */}
-      <div className="banner">
+      <div className="customer-dashboard-heading">
         <div>
-          <h1
-            style={{
-              fontSize: 22,
-              fontWeight: 700,
-              color: "var(--text-primary)",
-              marginBottom: 4,
-            }}
-          >
-            Welcome back, {user?.name.split(" ")[0] ?? "Customer"}!
-          </h1>
-
-          <p
-            style={{
-              color: "var(--text-secondary)",
-              fontSize: 14,
-            }}
-          >
-            Track, manage, and book your parcels all in one place.
-          </p>
+          <span className="customer-dashboard-kicker">CUSTOMER OVERVIEW</span>
+          <h1>Good to see you, {user?.name.split(" ")[0] ?? "Customer"}</h1>
+          <p>Your shipments and delivery updates, all in one place.</p>
         </div>
-
         <Link to="/customer/book" className="btn btn-primary">
           <PlusCircle size={16} />
-          Book New Parcel
+          Book a parcel
         </Link>
       </div>
 
@@ -211,6 +255,107 @@ const CustomerDashboard: React.FC = () => {
           variant="danger"
         />
       </div>
+
+      <section className="customer-active-shipment card" aria-labelledby="active-shipment-title">
+        <div className="customer-active-main">
+          <div className="customer-active-heading">
+            <div>
+              <span className="customer-dashboard-kicker">CURRENT DELIVERY</span>
+              <h2 id="active-shipment-title">
+                {activeParcel ? `Shipment ${activeParcel.trackingNumber}` : loading ? "Loading shipments" : "No active deliveries"}
+              </h2>
+            </div>
+            {activeParcel && (
+              <span className={`customer-live-pill ${isLive ? "is-live" : ""}`}>
+                <span />{isLive ? "Live updates" : "Status tracking"}
+              </span>
+            )}
+          </div>
+
+          {activeParcel ? (
+            <>
+              <div className="customer-active-summary">
+                <div>
+                  <span>Delivering to</span>
+                  <strong>{activeParcel.recipientName}</strong>
+                </div>
+                <div>
+                  <span>Destination</span>
+                  <strong>
+                    {[activeParcel.recipientAddress.city, activeParcel.recipientAddress.district]
+                      .filter(Boolean).join(", ") || "Address on booking"}
+                  </strong>
+                </div>
+                <div>
+                  <span>Expected delivery</span>
+                  <strong>
+                    {activeParcel.estimatedDeliveryDate
+                      ? new Date(activeParcel.estimatedDeliveryDate).toLocaleDateString("en-LK")
+                      : "Date pending"}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="customer-progress-block">
+                <div className="customer-progress-title">
+                  <span>Delivery progress</span>
+                  <StatusBadge status={activeParcel.status} />
+                </div>
+                <div className="customer-progress-track" aria-label={`Delivery ${Math.round(progressPercent)}% complete`}>
+                  <div className="customer-progress-fill" style={{ width: `${progressPercent}%` }} />
+                  {DELIVERY_STEPS.map((item, index) => (
+                    <span
+                      key={item.status}
+                      className={`customer-progress-stop ${index <= activeStepIndex ? "is-complete" : ""}`}
+                      style={{ left: `${(index / (DELIVERY_STEPS.length - 1)) * 100}%` }}
+                      title={item.label}
+                    />
+                  ))}
+                  <span className="customer-progress-vehicle" style={{ left: `${progressPercent}%` }} aria-hidden="true">
+                    <Truck size={16} />
+                  </span>
+                </div>
+                <div className="customer-progress-labels">
+                  {DELIVERY_STEPS.map((item) => <span key={item.status}>{item.label}</span>)}
+                </div>
+                <p className="customer-progress-note">
+                  {trackingEvents.length > 0
+                    ? `${trackingEvents[trackingEvents.length - 1].note || "Latest update"}${trackingEvents[trackingEvents.length - 1].location ? ` · ${trackingEvents[trackingEvents.length - 1].location}` : ""}`
+                    : "Live courier location appears after pickup when the courier starts sharing their position."}
+                </p>
+              </div>
+
+              <Link
+                to={`/track?q=${encodeURIComponent(activeParcel.trackingNumber)}`}
+                className="btn btn-secondary btn-sm customer-active-track-link"
+              >
+                Open tracking details <ArrowRight size={15} />
+              </Link>
+            </>
+          ) : (
+            <div className="customer-no-active">
+              <p>{loading ? "Checking your latest delivery…" : "Your latest deliveries will appear here as soon as you book a parcel."}</p>
+              {!loading && <Link to="/customer/parcels" className="btn btn-secondary btn-sm">View shipment history</Link>}
+            </div>
+          )}
+        </div>
+
+        <div className="customer-active-map">
+          {activeParcel && liveTracking.courierLocation ? (
+            <Suspense fallback={<div className="customer-map-placeholder">Loading live map…</div>}>
+              <CourierLiveMap location={liveTracking.courierLocation} />
+            </Suspense>
+          ) : (
+            <div className="customer-map-placeholder">
+              <div className="customer-map-grid" aria-hidden="true" />
+              <span className="customer-map-pin"><MapPin size={19} /></span>
+              <strong>{activeParcel ? "Courier map" : loading ? "Loading map" : "Shipment map"}</strong>
+              <span>{activeParcel ? "Map starts when the courier shares a live location" : loading ? "Loading your shipment details" : "Book a parcel to start tracking"}</span>
+              {activeParcel && <Truck className="customer-map-truck" size={23} aria-hidden="true" />}
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Recent parcels */}
       <div className="card">
@@ -280,7 +425,12 @@ const CustomerDashboard: React.FC = () => {
 
                     <td>{parcel.recipientName}</td>
 
-                    <td>{parcel.recipientAddress.city}</td>
+                    <td>
+                      <div>{parcel.recipientAddress.city || "—"}</div>
+                      <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                        {parcel.recipientAddress.district}
+                      </span>
+                    </td>
 
                     <td>
                       <StatusBadge status={parcel.status} />
@@ -331,90 +481,6 @@ const CustomerDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Quick actions */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns:
-            "repeat(auto-fit, minmax(200px, 1fr))",
-          gap: 16,
-          marginTop: 24,
-        }}
-      >
-        {quickActions.map((action) => (
-          <Link
-            key={action.to}
-            to={action.to}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 14,
-              padding: "16px 20px",
-              background: "var(--bg-card)",
-              border: "1px solid var(--border-strong)",
-              borderRadius: "var(--radius-lg)",
-              transition: "all var(--transition)",
-              textDecoration: "none",
-            }}
-            onMouseEnter={(event) => {
-              event.currentTarget.style.borderColor =
-                "var(--primary)";
-              event.currentTarget.style.transform =
-                "translateY(-2px)";
-            }}
-            onMouseLeave={(event) => {
-              event.currentTarget.style.borderColor =
-                "var(--border-strong)";
-              event.currentTarget.style.transform = "";
-            }}
-          >
-            <span
-              style={{
-                width: 40,
-                height: 40,
-                display: "grid",
-                placeItems: "center",
-                background: "var(--grad)",
-                color: "#fff",
-                borderRadius: 12,
-                flexShrink: 0,
-              }}
-            >
-              {action.icon}
-            </span>
-
-            <div>
-              <p
-                style={{
-                  fontWeight: 600,
-                  color: "var(--text-primary)",
-                  fontSize: 14,
-                }}
-              >
-                {action.label}
-              </p>
-
-              <p
-                style={{
-                  fontSize: 12,
-                  color: "var(--text-muted)",
-                }}
-              >
-                {action.description}
-              </p>
-            </div>
-
-            <ArrowUpRight
-              size={16}
-              style={{
-                marginLeft: "auto",
-                color: "var(--text-muted)",
-                flexShrink: 0,
-              }}
-            />
-          </Link>
-        ))}
-      </div>
     </DashboardLayout>
   );
 };

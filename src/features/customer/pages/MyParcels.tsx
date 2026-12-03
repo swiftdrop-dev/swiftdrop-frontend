@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Search, Package, FileText, Download, Star } from "lucide-react";
+import { Search, Package, FileText, Download, Printer, Star, Info } from "lucide-react";
 
 import DashboardLayout from "../../../components/layout/DashboardLayout";
 import {
@@ -30,6 +30,13 @@ function parseAddress(addrStr?: string): Address {
     city: parts[1] || "",
     district: parts[2] || "",
   };
+}
+
+function formatAddress(address: Address) {
+  return [address.street, address.city, address.district]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(", ");
 }
 
 function mapStatus(backendStatus: string): ParcelStatus {
@@ -291,6 +298,10 @@ const MyParcels: React.FC = () => {
     }
   }
 
+  function handleReceiptPrint() {
+    window.print();
+  }
+
   function handleFeedbackSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!feedbackParcel) return;
@@ -435,6 +446,13 @@ const MyParcels: React.FC = () => {
       </div>
 
       <div className="card">
+        <div className="tracking-help-note" role="note">
+          <Info size={16} aria-hidden="true" />
+          <span>
+            Click <strong>Track</strong> on any booking to see its delivery progress,
+            pickup and delivery details, and estimated delivery date.
+          </span>
+        </div>
         <div className="table-wrapper">
           {loading && parcels.length === 0 ? (
             <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--text-muted)" }}>
@@ -490,8 +508,12 @@ const MyParcels: React.FC = () => {
                     </td>
 
                     <td>
-                      {parcel.recipientAddress.city},{" "}
-                      {parcel.recipientAddress.district}
+                      <div>{parcel.recipientAddress.street || "—"}</div>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                        {[parcel.recipientAddress.city, parcel.recipientAddress.district]
+                          .filter(Boolean)
+                          .join(", ") || "Address details unavailable"}
+                      </div>
                     </td>
 
                     <td>
@@ -614,18 +636,19 @@ const MyParcels: React.FC = () => {
                                 : "Rate"}
                             </button>
 
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              aria-label={`View receipt for ${parcel.trackingNumber}`}
-                              onClick={() => {
-                                setReceiptError("");
-                                setShowReceipt(parcel);
-                              }}
-                            >
-                              <FileText size={12} />
-                            </button>
                           </>
                         )}
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`View receipt for ${parcel.trackingNumber}`}
+                          title="View / print receipt"
+                          onClick={() => {
+                            setReceiptError("");
+                            setShowReceipt(parcel);
+                          }}
+                        >
+                          <FileText size={12} /> Receipt
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -678,14 +701,12 @@ const MyParcels: React.FC = () => {
               <strong>{selectedParcel.description}</strong>
 
               <p>
-                Pickup: {selectedParcel.pickupAddress.street},{" "}
-                {selectedParcel.pickupAddress.city}
+                Pickup: {formatAddress(selectedParcel.pickupAddress) || "—"}
               </p>
 
               <p>
                 Delivery:{" "}
-                {selectedParcel.recipientAddress.street},{" "}
-                {selectedParcel.recipientAddress.city}
+                {formatAddress(selectedParcel.recipientAddress) || "—"}
               </p>
 
               <p>
@@ -730,18 +751,29 @@ const MyParcels: React.FC = () => {
         onClose={() => setShowReceipt(null)}
         title="Delivery Receipt"
         footer={
-          <button
-            className="btn btn-primary btn-sm"
-            disabled={downloadingReceipt}
-            onClick={handleReceiptDownload}
-          >
-            <Download size={14} />
-            {downloadingReceipt ? "Downloading..." : "Download Official PDF"}
-          </button>
+          <div className="receipt-modal-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleReceiptPrint}
+            >
+              <Printer size={14} />
+              Print Receipt
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={downloadingReceipt}
+              onClick={handleReceiptDownload}
+            >
+              <Download size={14} />
+              {downloadingReceipt ? "Downloading..." : "Download Official PDF"}
+            </button>
+          </div>
         }
       >
         {showReceipt && (
-          <div className="receipt">
+          <div className="receipt receipt-print">
             {receiptError && (
               <p role="alert" className="customer-error">
                 {receiptError}
@@ -751,7 +783,7 @@ const MyParcels: React.FC = () => {
             <div className="receipt-header">
               <p>SwiftDrop — Delivery Receipt</p>
               <strong>{showReceipt.trackingNumber}</strong>
-              <p>Delivered Successfully</p>
+              <p className="receipt-status">Parcel status: {showReceipt.status.replace(/_/g, " ")}</p>
             </div>
 
             <div className="receipt-body">
@@ -760,7 +792,7 @@ const MyParcels: React.FC = () => {
                 ["Phone", showReceipt.recipientPhone],
                 [
                   "Address",
-                  `${showReceipt.recipientAddress.street}, ${showReceipt.recipientAddress.city}`,
+                  formatAddress(showReceipt.recipientAddress) || "—",
                 ],
                 ["Package", showReceipt.description],
                 ["Weight", `${showReceipt.weight} kg`],
