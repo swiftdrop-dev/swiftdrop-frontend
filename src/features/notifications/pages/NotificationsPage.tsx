@@ -18,6 +18,7 @@ import {
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { notificationsApi } from '../api/notifications.api';
 import type { NotificationItem } from '../types/notification.types';
+import { useLatestRequest } from '../../../hooks/useLatestRequest';
 
 const NotificationsPage: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -32,24 +33,29 @@ const NotificationsPage: React.FC = () => {
 
   const pageSize = 10;
 
+  const beginNotificationsRequest = useLatestRequest();
   const loadNotifications = useCallback(async () => {
+    const isCurrent = beginNotificationsRequest();
     setIsLoading(true);
     setError(null);
     try {
       const data = await notificationsApi.getNotifications(currentPage, pageSize, unreadOnly ? true : undefined);
+      if (!isCurrent()) return;
       setNotifications(data.content);
       setTotalElements(data.totalElements);
       setTotalPages(data.totalPages || 1);
       setUnreadCount(data.unreadCount);
     } catch (err: any) {
       console.error('Error fetching notifications:', err);
-      setError(err?.response?.data?.error?.message || err?.message || 'Failed to load notifications');
+      if (isCurrent()) setError(err?.response?.data?.error?.message || err?.message || 'Failed to load notifications');
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) setIsLoading(false);
     }
-  }, [currentPage, unreadOnly]);
+  }, [currentPage, unreadOnly, beginNotificationsRequest]);
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadNotifications();
   }, [loadNotifications]);
 

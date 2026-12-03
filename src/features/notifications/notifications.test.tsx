@@ -6,7 +6,7 @@ import { NotificationBellPopover } from './components/NotificationBellPopover';
 import { notificationsApi } from './api/notifications.api';
 import type { NotificationItem } from './types/notification.types';
 
-vi.mock('../../features/auth/context/AuthContext', () => ({
+vi.mock('../../features/auth/context/useAuth', () => ({
   useAuth: () => ({
     user: { id: 'cust-1', name: 'John Doe', role: 'customer' },
     logout: vi.fn(),

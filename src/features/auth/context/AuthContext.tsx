@@ -1,19 +1,11 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
+import { AuthContext } from './authContextValue';
 import type { User } from '../../../types/global.types';
 import { authService, type RegisterData } from '../../../services/auth.service';
 import axios from 'axios';
 
-interface AuthContextType {
-  user: User | null;
-  isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  googleLogin: (idToken: string) => Promise<{ success: boolean; error?: string }>;
-  logout: () => void;
-  register: (data: RegisterData) => Promise<{ success: boolean; error?: string }>;
-}
 
 
-const AuthContext = createContext<AuthContextType | null>(null);
 
 /** Reads and parses the stored user from localStorage on startup. */
 function loadStoredUser(): User | null {
@@ -140,11 +132,4 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {children}
     </AuthContext.Provider>
   );
-};
-
-
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
 };

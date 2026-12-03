@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import heroCourierImg from '../../assets/hero-courier.jpg';
-import swiftDropTeamImg from '../../assets/swiftdrop-team.png';
+import swiftDropTeamImg from '../../assets/swiftdrop-team.webp';
 import swiftDropMark from '../../assets/swiftdrop-mark.svg';
 import proofOfDeliveryImg from '../../assets/proof-of-delivery.svg';
 import './LandingPage.css';

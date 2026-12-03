@@ -56,6 +56,8 @@ const DispatcherDashboard: React.FC = () => {
   };
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
   }, []);
 
@@ -134,7 +136,7 @@ const DispatcherDashboard: React.FC = () => {
       {/* Partial Data Notice Banner - only display if actual secondary services are DOWN / unreachable */}
       {(() => {
         const unreachable = kpis?.sourceAvailability
-          ? Object.entries(kpis.sourceAvailability).filter(([_, s]) => s === 'DOWN').map(([srv]) => srv)
+          ? Object.entries(kpis.sourceAvailability).filter(([, s]) => s === 'DOWN').map(([srv]) => srv)
           : [];
         if (unreachable.length === 0) return null;
         return (

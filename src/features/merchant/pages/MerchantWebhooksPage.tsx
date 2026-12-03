@@ -20,6 +20,7 @@ import {
   type WebhookEndpoint,
   type WebhookEventType,
 } from '../types/webhook.types';
+import { useLatestRequest } from '../../../hooks/useLatestRequest';
 
 export default function MerchantWebhooksPage() {
   const profile = useMerchantProfile();
@@ -30,6 +31,7 @@ export default function MerchantWebhooksPage() {
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loadingEndpoints, setLoadingEndpoints] = useState(false);
   const [endpointsError, setEndpointsError] = useState<string | null>(null);
+  const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
 
   // Delivery logs state
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
@@ -86,8 +88,10 @@ export default function MerchantWebhooksPage() {
     }
   }, [merchantId]);
 
+  const beginDeliveriesRequest = useLatestRequest();
   const fetchDeliveries = useCallback(async () => {
     if (!merchantId) return;
+    const isCurrent = beginDeliveriesRequest();
     setLoadingDeliveries(true);
     try {
       const res = await merchantWebhooksApi.getDeliveries(merchantId, {
@@ -96,24 +100,34 @@ export default function MerchantWebhooksPage() {
         page,
         size: 15,
       });
+      if (!isCurrent()) return;
+      setDeliveriesError(null);
       setDeliveries(res.content || []);
       setTotalPages(res.totalPages || 1);
       setTotalElements(res.totalElements || 0);
     } catch (err) {
       console.error('Failed to load deliveries', err);
+      if (isCurrent()) {
+        setDeliveries([]);
+        setDeliveriesError('Could not load webhook delivery logs. Please try again.');
+      }
     } finally {
-      setLoadingDeliveries(false);
+      if (isCurrent()) setLoadingDeliveries(false);
     }
-  }, [merchantId, eventTypeFilter, statusFilter, page]);
+  }, [merchantId, eventTypeFilter, statusFilter, page, beginDeliveriesRequest]);
 
   useEffect(() => {
     if (merchantId) {
+      // Fetches from or subscribes to an external system; loading state is part of that sync.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchEndpoints();
     }
   }, [merchantId, fetchEndpoints]);
 
   useEffect(() => {
     if (merchantId && activeTab === 'logs') {
+      // Fetches from or subscribes to an external system; loading state is part of that sync.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchDeliveries();
     }
   }, [merchantId, activeTab, fetchDeliveries]);
@@ -444,6 +458,11 @@ export default function MerchantWebhooksPage() {
       {/* Tab 2: Delivery Logs */}
       {activeTab === 'logs' && (
         <div>
+          {deliveriesError && (
+            <div className="merchant-notice merchant-status-rejected" role="alert" style={{ marginBottom: '14px', padding: '10px 14px' }}>
+              {deliveriesError}
+            </div>
+          )}
           {/* Filter Bar */}
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '16px' }}>
             <div>
