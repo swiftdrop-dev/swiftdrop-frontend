@@ -6,6 +6,13 @@ import React from 'react';
 import type { ParcelStatus } from '../../types/global.types';
 import { Circle, Inbox } from 'lucide-react';
 
+function formatTimelineTime(timestamp: string | undefined): string {
+  const date = timestamp ? new Date(timestamp) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' })
+    : 'Time not recorded';
+}
+
 export const StatusBadge: React.FC<{ status: ParcelStatus }> = ({ status }) => {
   const labels: Record<ParcelStatus, string> = {
     pending: 'Pending',
@@ -99,7 +106,7 @@ export const StatusTimeline: React.FC<{
               <p className="timeline-title">{labels[s]}</p>
               {event ? (
                 <p className="timeline-meta">
-                  {new Date(event.timestamp).toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {formatTimelineTime(event.timestamp)}
                   {event.note && ` — ${event.note}`}
                   {event.location && ` · ${event.location}`}
                 </p>
@@ -233,7 +240,7 @@ export const SimpleBarChart: React.FC<BarChartProps> = ({ data, color }) => {
 // PROTECTED ROUTE
 // ─────────────────────────────────────────────────────────────
 import { Navigate } from 'react-router-dom';
-import { useAuth } from '../../features/auth/context/AuthContext';
+import { useAuth } from '../../features/auth/context/useAuth';
 import type { UserRole } from '../../types/global.types';
 
 export const ProtectedRoute: React.FC<{ children: React.ReactNode; allowedRoles?: UserRole[] }> = ({
@@ -248,15 +255,12 @@ export const ProtectedRoute: React.FC<{ children: React.ReactNode; allowedRoles?
 // ─────────────────────────────────────────────────────────────
 // TOAST CONTEXT
 // ─────────────────────────────────────────────────────────────
-import { createContext, useContext, useCallback, useRef } from 'react';
+import { useCallback, useRef } from 'react';
+import { ToastContext } from './toastContext';
 import type { Toast, ToastType } from '../../types/global.types';
 import { CheckCircle2, AlertTriangle, Info, XCircle } from 'lucide-react';
 
-interface ToastContextType {
-  showToast: (message: string, type?: ToastType) => void;
-}
 
-const ToastContext = createContext<ToastContextType | null>(null);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
@@ -298,10 +302,4 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       </div>
     </ToastContext.Provider>
   );
-};
-
-export const useToast = () => {
-  const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error('useToast must be within ToastProvider');
-  return ctx;
 };

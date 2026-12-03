@@ -14,7 +14,8 @@ import {
   Key,
 } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
-import { useToast, Modal, EmptyState } from '../../../components/shared/SharedComponents';
+import { Modal, EmptyState } from '../../../components/shared/SharedComponents';
+import { useToast } from '../../../components/shared/toastContext';
 import { adminMerchantApi } from '../api/merchant.api';
 import type {
   MerchantProfile,
@@ -56,6 +57,8 @@ const AdminMerchantReviewPage: React.FC = () => {
   }, [statusFilter]);
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadMerchants();
   }, [loadMerchants]);
 

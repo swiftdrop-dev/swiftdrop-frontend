@@ -2,7 +2,7 @@ import { render, screen, within, cleanup } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { it, expect, vi } from "vitest";
 import { Sidebar } from "../../../components/layout/SidebarAndHeader";
-vi.mock("../../auth/context/AuthContext", () => ({
+vi.mock("../../auth/context/useAuth", () => ({
   useAuth: () => ({
     user: { id: "test-merchant", name: "Test Merchant", role: "merchant" },
     logout: vi.fn(),

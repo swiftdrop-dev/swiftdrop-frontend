@@ -68,6 +68,8 @@ export const NotificationBellPopover: React.FC = () => {
   // Fallback: poll only while the live stream is not connected.
   useEffect(() => {
     if (isLive) return;
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchUnreadCount();
     const interval = setInterval(fetchUnreadCount, 30000);
     return () => clearInterval(interval);

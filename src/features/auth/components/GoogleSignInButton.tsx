@@ -56,6 +56,8 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     if (typeof window === 'undefined') return;
 
     if (window.google?.accounts?.id) {
+      // Syncs with the Google script, which may already be on the page.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setGisLoaded(true);
       return;
     }
