@@ -13,8 +13,10 @@ function formatTimelineTime(timestamp: string | undefined): string {
     : 'Time not recorded';
 }
 
-export const StatusBadge: React.FC<{ status: ParcelStatus }> = ({ status }) => {
-  const labels: Record<ParcelStatus, string> = {
+export const StatusBadge: React.FC<{ status: ParcelStatus | string }> = ({ status }) => {
+  const normalized = (status ?? '').toString().toLowerCase();
+  const labels: Record<string, string> = {
+    created: 'Created',
     pending: 'Pending',
     assigned: 'Assigned',
     picked_up: 'Picked Up',
@@ -26,7 +28,8 @@ export const StatusBadge: React.FC<{ status: ParcelStatus }> = ({ status }) => {
     returned: 'Returned',
   };
 
-  const classes: Record<ParcelStatus, string> = {
+  const classes: Record<string, string> = {
+    created: 'badge-pending',
     pending: 'badge-pending',
     assigned: 'badge-assigned',
     picked_up: 'badge-picked',
@@ -38,10 +41,13 @@ export const StatusBadge: React.FC<{ status: ParcelStatus }> = ({ status }) => {
     returned: 'badge-returned',
   };
 
+  const label = labels[normalized] ?? (status ? String(status).replace(/_/g, ' ') : 'Pending');
+  const badgeClass = classes[normalized] ?? 'badge-pending';
+
   return (
-    <span className={`badge ${classes[status]}`}>
+    <span className={`badge ${badgeClass}`}>
       <Circle size={6} fill="currentColor" />
-      {labels[status]}
+      {label}
     </span>
   );
 };
