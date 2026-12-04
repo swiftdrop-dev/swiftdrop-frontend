@@ -3,30 +3,6 @@ import { MessageCircle, X, Send, Bot, User, AlertCircle, Loader2, Sparkles } fro
 import { chatbotService } from './chatbotService';
 import type { ChatMessage } from './chatbotService';
 
-const FREE_LIMIT = 4;
-
-function getUsageKey(userId: string) {
-  return `swiftdrop_chatbot_usage_${userId}`;
-}
-
-function getUsageCount(userId: string): number {
-  try {
-    const raw = localStorage.getItem(getUsageKey(userId));
-    return raw ? parseInt(raw, 10) : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function incrementUsage(userId: string): number {
-  const next = getUsageCount(userId) + 1;
-  try {
-    localStorage.setItem(getUsageKey(userId), String(next));
-  } catch {
-    // ignore
-  }
-  return next;
-}
 
 
 const MessageBubble: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
@@ -133,25 +109,21 @@ interface ChatbotWidgetProps {
   userName?: string;
 }
 
-export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', userName }) => {
+export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userName }) => {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       role: 'bot',
-      content: `Hi ${userName ? userName.split(' ')[0] : 'there'}! 👋 I'm SwiftBot, your SwiftDrop assistant. I can help you track parcels, understand delivery statuses, and answer questions about our service.\n\nYou have ${FREE_LIMIT} free messages.`,
+      content: `Hi ${userName ? userName.split(' ')[0] : 'there'}! 👋 I'm SwiftBot, your SwiftDrop assistant. I can help you track parcels, understand delivery statuses, and answer questions about our service.\n\nSend me a tracking number (e.g. SWF-2026-1A2B3C4D) to check a parcel.`,
       timestamp: new Date(),
     },
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [usageCount, setUsageCount] = useState(() => getUsageCount(userId));
-  const [limitError, setLimitError] = useState(false);
+  const [sendError, setSendError] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-
-  const remaining = FREE_LIMIT - usageCount;
-  const isLimitReached = usageCount >= FREE_LIMIT;
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -160,43 +132,28 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
 
   // Focus input when opened
   useEffect(() => {
-    if (open && !isLimitReached) {
+    if (open) {
       setTimeout(() => inputRef.current?.focus(), 150);
     }
-  }, [open, isLimitReached]);
+  }, [open]);
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
-    if (!text || loading || isLimitReached) return;
+    if (!text || loading) return;
 
     const userMsg: ChatMessage = { role: 'user', content: text, timestamp: new Date() };
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setLoading(true);
-    setLimitError(false);
+    setSendError(false);
 
     try {
       const { reply } = await chatbotService.sendMessage(text);
-      const newCount = incrementUsage(userId);
-      setUsageCount(newCount);
-
       const botMsg: ChatMessage = { role: 'bot', content: reply, timestamp: new Date() };
       setMessages(prev => [...prev, botMsg]);
-
-      // If limit just reached
-      if (newCount >= FREE_LIMIT) {
-        setMessages(prev => [
-          ...prev,
-          {
-            role: 'bot',
-            content: "You've used all 4 free messages. Upgrade to a premium plan to keep chatting! 🚀",
-            timestamp: new Date(),
-          },
-        ]);
-      }
     } catch (err: unknown) {
-      setLimitError(true);
-      // Check if the backend returned a 429 / limit error
+      setSendError(true);
+      // The backend only returns 429 if a message limit is configured (CHATBOT_FREE_LIMIT > 0)
       const isLimitErr =
         typeof err === 'object' &&
         err !== null &&
@@ -204,12 +161,11 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
         (err as { response?: { status?: number } }).response?.status === 429;
 
       if (isLimitErr) {
-        setUsageCount(FREE_LIMIT);
         setMessages(prev => [
           ...prev,
           {
             role: 'bot',
-            content: "You've reached your free message limit. Please upgrade to continue. 🚀",
+            content: "You've sent too many messages. Please wait a bit and try again.",
             timestamp: new Date(),
           },
         ]);
@@ -226,7 +182,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
     } finally {
       setLoading(false);
     }
-  }, [input, loading, isLimitReached, userId]);
+  }, [input, loading]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -324,19 +280,6 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
               <p style={{ color: '#fff', fontWeight: 700, fontSize: 14, lineHeight: 1.2 }}>SwiftBot</p>
               <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>AI Assistant · SwiftDrop</p>
             </div>
-            <div
-              style={{
-                background: remaining > 1 ? 'rgba(255,255,255,0.2)' : 'rgba(255, 80, 80, 0.4)',
-                borderRadius: 20,
-                padding: '3px 10px',
-                fontSize: 11,
-                color: '#fff',
-                fontWeight: 600,
-                flexShrink: 0,
-              }}
-            >
-              {isLimitReached ? 'Limit reached' : `${remaining} left`}
-            </div>
           </div>
 
           <div
@@ -356,29 +299,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
           </div>
 
            
-          {isLimitReached && (
-            <div
-              style={{
-                margin: '8px 12px',
-                padding: '10px 12px',
-                background: 'var(--warning-bg)',
-                border: '1px solid var(--warning-border)',
-                borderRadius: 12,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 12,
-                color: 'var(--warning)',
-                fontWeight: 500,
-              }}
-            >
-              <AlertCircle size={14} />
-              <span>Free limit reached. Upgrade your plan to continue.</span>
-            </div>
-          )}
-
-          
-          {limitError && !isLimitReached && (
+          {sendError && (
             <div
               style={{
                 margin: '0 12px 6px',
@@ -414,8 +335,8 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={isLimitReached ? 'Upgrade to continue…' : 'Ask SwiftBot…'}
-              disabled={isLimitReached || loading}
+              placeholder="Ask SwiftBot…"
+              disabled={loading}
               rows={1}
               style={{
                 flex: 1,
@@ -426,7 +347,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
                 fontSize: 13,
                 lineHeight: 1.4,
                 outline: 'none',
-                background: isLimitReached ? 'var(--bg-overlay)' : 'var(--bg-surface)',
+                background: 'var(--bg-surface)',
                 color: 'var(--text-primary)',
                 fontFamily: 'inherit',
                 maxHeight: 90,
@@ -438,22 +359,22 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({ userId = 'guest', 
             />
             <button
               onClick={handleSend}
-              disabled={!input.trim() || loading || isLimitReached}
+              disabled={!input.trim() || loading}
               aria-label="Send"
               style={{
                 width: 38,
                 height: 38,
                 borderRadius: 12,
-                background: !input.trim() || loading || isLimitReached ? 'var(--bg-overlay)' : 'var(--grad)',
-                color: !input.trim() || loading || isLimitReached ? 'var(--text-muted)' : '#fff',
+                background: !input.trim() || loading ? 'var(--bg-overlay)' : 'var(--grad)',
+                color: !input.trim() || loading ? 'var(--text-muted)' : '#fff',
                 border: 'none',
-                cursor: !input.trim() || loading || isLimitReached ? 'not-allowed' : 'pointer',
+                cursor: !input.trim() || loading ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0,
                 transition: 'background 0.15s',
-                boxShadow: !input.trim() || loading || isLimitReached ? 'none' : 'var(--shadow-glow)',
+                boxShadow: !input.trim() || loading ? 'none' : 'var(--shadow-glow)',
               }}
             >
               {loading ? <Loader2 size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <Send size={16} />}
