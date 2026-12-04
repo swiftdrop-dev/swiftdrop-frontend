@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { useAuth } from '../../features/auth/context/AuthContext';
+import { useAuth } from '../../features/auth/context/useAuth';
 
 // Public
 import LandingPage from '../../components/shared/LandingPage';
@@ -11,35 +11,44 @@ import LoginPage from '../../features/auth/pages/LoginPage';
 import RegisterPage from '../../features/auth/pages/RegisterPage';
 
 // Customer
-import CustomerDashboard from '../../features/customer/pages/CustomerDashboard';
-import BookParcel from '../../features/customer/pages/BookParcel';
-import MyParcels from '../../features/customer/pages/MyParcels';
-import NotificationsPage from '../../features/notifications/pages/NotificationsPage';
+const CustomerDashboard = lazy(() => import('../../features/customer/pages/CustomerDashboard'));
+const BookParcel = lazy(() => import('../../features/customer/pages/BookParcel'));
+const MyParcels = lazy(() => import('../../features/customer/pages/MyParcels'));
+const NotificationsPage = lazy(() => import('../../features/notifications/pages/NotificationsPage'));
 
 // Merchant
-import MerchantDashboard from '../../features/merchant/pages/MerchantDashboard';
-import BulkBooking from '../../features/merchant/pages/BulkBooking';
-import MerchantParcels from '../../features/merchant/pages/MerchantParcels';
-import { MerchantModuleBoundary, MerchantOnboarding, MerchantProfile, MerchantApiKeys, MerchantOrderCreate, MerchantOrders, MerchantOrderDetail, MerchantWebhooksPage } from '../../features/merchant';
-import AdminMerchantReviewPage from '../../features/merchant/pages/AdminMerchantReviewPage';
+const MerchantDashboard = lazy(() => import('../../features/merchant/pages/MerchantDashboard'));
+const BulkBooking = lazy(() => import('../../features/merchant/pages/BulkBooking'));
+const MerchantParcels = lazy(() => import('../../features/merchant/pages/MerchantParcels'));
+import MerchantModuleBoundary from '../../features/merchant/components/MerchantModuleBoundary';
+const MerchantOnboarding = lazy(() => import('../../features/merchant/pages/MerchantOnboarding'));
+const MerchantProfile = lazy(() => import('../../features/merchant/pages/MerchantProfile'));
+const MerchantApiKeys = lazy(() => import('../../features/merchant/pages/MerchantApiKeys'));
+const MerchantOrderCreate = lazy(() => import('../../features/merchant/pages/MerchantOrderCreate'));
+const MerchantOrders = lazy(() => import('../../features/merchant/pages/MerchantOrders'));
+const MerchantOrderDetail = lazy(() => import('../../features/merchant/pages/MerchantOrderDetail'));
+const MerchantWebhooksPage = lazy(() => import('../../features/merchant/pages/MerchantWebhooksPage'));
+const AdminMerchantReviewPage = lazy(() => import('../../features/merchant/pages/AdminMerchantReviewPage'));
 
 // Courier
-import CourierDashboard from '../../features/courier/pages/CourierDashboard';
-import AssignedDeliveries from '../../features/courier/pages/AssignedDeliveries';
-import ProofOfDelivery from '../../features/courier/pages/ProofOfDelivery';
+const CourierDashboard = lazy(() => import('../../features/courier/pages/CourierDashboard'));
+const AssignedDeliveries = lazy(() => import('../../features/courier/pages/AssignedDeliveries'));
+const ProofOfDelivery = lazy(() => import('../../features/courier/pages/ProofOfDelivery'));
 
 // Dispatcher
-import DispatcherDashboard from '../../features/dispatcher/pages/DispatcherDashboard';
-import AssignCourier from '../../features/dispatcher/pages/AssignCourier';
-import Reports from '../../features/dispatcher/pages/Reports';
-import DispatcherParcels from '../../features/dispatcher/pages/DispatcherParcels';
+const DispatcherDashboard = lazy(() => import('../../features/dispatcher/pages/DispatcherDashboard'));
+const AssignCourier = lazy(() => import('../../features/dispatcher/pages/AssignCourier'));
+const Reports = lazy(() => import('../../features/dispatcher/pages/Reports'));
+const DispatcherParcels = lazy(() => import('../../features/dispatcher/pages/DispatcherParcels'));
 
 // Admin Pricing, Users & Estimates
-import { AdminUsersPage, AdminPricingPage } from '../../features/admin';
-import SettingsPage from '../../features/settings/pages/SettingsPage';
-import FeeEstimateWidget from '../../features/customer/components/FeeEstimateWidget';
+const AdminUsersPage = lazy(() => import('../../features/admin/pages/AdminUsersPage'));
+const AdminPricingPage = lazy(() => import('../../features/admin/pages/AdminPricingPage'));
+const SettingsPage = lazy(() => import('../../features/settings/pages/SettingsPage'));
+const FeeEstimateWidget = lazy(() => import('../../features/customer/components/FeeEstimateWidget'));
 
 import { ProtectedRoute } from '../../components/shared/SharedComponents';
+import { AppErrorBoundary, PageLoader } from '../../components/shared/AppErrorBoundary';
 
 const RootRedirect: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
@@ -57,6 +66,8 @@ const RootRedirect: React.FC = () => {
 export const AppRouter: React.FC = () => {
   return (
     <BrowserRouter>
+      <AppErrorBoundary>
+      <Suspense fallback={<PageLoader />}>
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<RootRedirect />} />
@@ -81,6 +92,7 @@ export const AppRouter: React.FC = () => {
         <Route path="/merchant/profile" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantProfile /></MerchantModuleBoundary></ProtectedRoute>} />
         <Route path="/merchant/api-keys" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantApiKeys /></MerchantModuleBoundary></ProtectedRoute>} />
         <Route path="/merchant/webhooks" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantWebhooksPage /></MerchantModuleBoundary></ProtectedRoute>} />
+        <Route path="/merchant/webhooks/deliveries" element={<ProtectedRoute allowedRoles={['merchant']}><Navigate to="/merchant/webhooks" replace /></ProtectedRoute>} />
         <Route path="/merchant/orders/new" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantOrderCreate /></MerchantModuleBoundary></ProtectedRoute>} />
         <Route path="/merchant/orders" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantOrders /></MerchantModuleBoundary></ProtectedRoute>} />
         <Route path="/merchant/orders/:id" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantOrderDetail /></MerchantModuleBoundary></ProtectedRoute>} />
@@ -107,6 +119,8 @@ export const AppRouter: React.FC = () => {
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
+      </AppErrorBoundary>
     </BrowserRouter>
   );
 };

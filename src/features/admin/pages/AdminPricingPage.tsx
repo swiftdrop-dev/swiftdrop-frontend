@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   MapPin,
   Plus,
@@ -13,7 +13,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
-import { useToast, Modal } from '../../../components/shared/SharedComponents';
+import { Modal } from '../../../components/shared/SharedComponents';
+import { useToast } from '../../../components/shared/toastContext';
 import { pricingService, type Zone, type ZoneRate } from '../../../services/pricing.service';
 
 export const AdminPricingPage: React.FC = () => {
@@ -27,32 +28,41 @@ export const AdminPricingPage: React.FC = () => {
   const [newZoneCode, setNewZoneCode] = useState('');
   const [editingRate, setEditingRate] = useState<ZoneRate | null>(null);
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
-    try {
-      const [zonesData, ratesData] = await Promise.all([
-        pricingService.getAllZonesAdmin().catch((err) => {
-          console.warn('Failed to load zones from API, using active zones fallback', err);
-          return pricingService.getActiveZones();
-        }),
-        pricingService.getAllRatesAdmin().catch((err) => {
-          console.warn('Failed to load rates from API', err);
-          return [];
-        }),
-      ]);
-      setZones(Array.isArray(zonesData) ? zonesData : []);
-      setRates(Array.isArray(ratesData) ? ratesData : []);
-    } catch (err: any) {
-      console.error('Error loading pricing data:', err);
-      showToast('Error loading zones and pricing rates', 'error');
-    } finally {
-      setLoading(false);
+    const [zonesResult, ratesResult] = await Promise.allSettled([
+      pricingService.getAllZonesAdmin(),
+      pricingService.getAllRatesAdmin(),
+    ]);
+    if (zonesResult.status === 'fulfilled') {
+      setZones(Array.isArray(zonesResult.value) ? zonesResult.value : []);
+    } else {
+      // Fall back to the public list, but say so: inactive zones are missing from it.
+      console.warn('Failed to load admin zones', zonesResult.reason);
+      try {
+        const active = await pricingService.getActiveZones();
+        setZones(Array.isArray(active) ? active : []);
+        showToast('Could not load all zones; showing active zones only', 'warning');
+      } catch (err) {
+        console.error('Failed to load zones', err);
+        setZones([]);
+        showToast('Error loading zones', 'error');
+      }
     }
-  };
+    if (ratesResult.status === 'fulfilled') {
+      setRates(Array.isArray(ratesResult.value) ? ratesResult.value : []);
+    } else {
+      console.error('Failed to load pricing rates', ratesResult.reason);
+      showToast('Error loading pricing rates', 'error');
+    }
+    setLoading(false);
+  }, [showToast]);
+
+  useEffect(() => {
+    // Initial load; loadData sets state only after awaiting the API.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadData();
+  }, [loadData]);
 
   const handleCreateZone = async (e: React.FormEvent) => {
     e.preventDefault();

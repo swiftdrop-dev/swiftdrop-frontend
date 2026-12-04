@@ -19,11 +19,13 @@ import {
   Radio,
 } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
-import { useToast, Modal, EmptyState } from '../../../components/shared/SharedComponents';
-import { useAuth } from '../../auth/context/AuthContext';
+import { Modal, EmptyState } from '../../../components/shared/SharedComponents';
+import { useToast } from '../../../components/shared/toastContext';
+import { useAuth } from '../../auth/context/useAuth';
 import { adminUserApi } from '../api/admin.api';
 import type { UserAdmin, UserStats } from '../types/admin.types';
 import type { UserRole } from '../../../types/global.types';
+import { useLatestRequest } from '../../../hooks/useLatestRequest';
 
 const ROLES: { value: string; label: string; icon: React.ReactNode }[] = [
   { value: 'ALL', label: 'All Roles', icon: <Users size={14} /> },
@@ -73,25 +75,32 @@ export const AdminUsersPage: React.FC = () => {
   }, []);
 
   // Load users
+  const beginUsersRequest = useLatestRequest();
   const loadUsers = useCallback(async () => {
+    const isCurrent = beginUsersRequest();
     setLoading(true);
     try {
       const data = await adminUserApi.getUsers(search, roleFilter, statusFilter, page, 15);
+      if (!isCurrent()) return;
       setUsers(data?.content && Array.isArray(data.content) ? data.content : []);
       setTotalPages(data?.totalPages || 1);
-      setTotalElements(data.totalElements || 0);
+      setTotalElements(data?.totalElements || 0);
     } catch (err: any) {
-      showToast(err.response?.data?.message || 'Failed to fetch users', 'error');
+      if (isCurrent()) showToast(err.response?.data?.message || 'Failed to fetch users', 'error');
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [search, roleFilter, statusFilter, page, showToast]);
+  }, [search, roleFilter, statusFilter, page, showToast, beginUsersRequest]);
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadStats();
   }, [loadStats]);
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadUsers();
   }, [loadUsers]);
 

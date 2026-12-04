@@ -15,7 +15,7 @@ import {
   Send,
 } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
-import { useToast } from '../../../components/shared/SharedComponents';
+import { useToast } from '../../../components/shared/toastContext';
 import { merchantApi } from '../api/merchant.api';
 import type {
   BusinessType,

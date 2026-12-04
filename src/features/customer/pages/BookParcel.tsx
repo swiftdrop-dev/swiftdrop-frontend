@@ -18,8 +18,8 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../../../components/layout/DashboardLayout";
-import { useToast } from "../../../components/shared/SharedComponents";
-import { useAuth } from "../../auth/context/AuthContext";
+import { useToast } from "../../../components/shared/toastContext";
+import { useAuth } from "../../auth/context/useAuth";
 import { customerParcelApi } from "../services/customer-parcel.api";
 import {
   pricingService,

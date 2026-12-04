@@ -18,7 +18,7 @@ import {
   EmptyState,
 } from "../../../components/shared/SharedComponents";
 
-import { useAuth } from "../../auth/context/AuthContext";
+import { useAuth } from "../../auth/context/useAuth";
 import { customerParcelApi, type ParcelBookingResponse } from "../services/customer-parcel.api";
 import type { Parcel, ParcelStatus, ParcelSize, Address, StatusEvent } from "../../../types/global.types";
 import { trackingApi } from "../../tracking/api/tracking.api";
@@ -120,6 +120,8 @@ const CustomerDashboard: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchParcels();
   }, [fetchParcels]);
 

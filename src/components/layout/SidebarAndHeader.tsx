@@ -5,7 +5,7 @@ import {
   Truck, MapPin, CheckSquare, BarChart2, Users,
   Settings, LogOut, Menu, X, Bell, ChevronDown, DollarSign, Webhook,
 } from 'lucide-react';
-import { useAuth } from '../../features/auth/context/AuthContext';
+import { useAuth } from '../../features/auth/context/useAuth';
 import type { UserRole } from '../../types/global.types';
 import { NotificationBellPopover } from '../../features/notifications/components/NotificationBellPopover';
 import swiftDropMark from '../../assets/swiftdrop-mark.svg';

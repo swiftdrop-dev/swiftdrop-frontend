@@ -8,8 +8,8 @@ import {
   EmptyState,
   Modal,
   StatusTimeline,
-  useToast,
 } from "../../../components/shared/SharedComponents";
+import { useToast } from "../../../components/shared/toastContext";
 
 import { customerParcelApi, type ParcelBookingResponse } from "../services/customer-parcel.api";
 import { downloadReceipt } from "../services/receipt";
