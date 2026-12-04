@@ -8,30 +8,41 @@ import type {
   WebhookEndpointCreated,
 } from '../types/webhook.types';
 
+type RawWebhookEndpoint<T extends WebhookEndpoint = WebhookEndpoint> = T & {
+  active?: boolean;
+};
+
+function normalizeEndpoint<T extends WebhookEndpoint>(ep: RawWebhookEndpoint<T>): T {
+  return {
+    ...ep,
+    isActive: Boolean(ep.isActive ?? ep.active),
+  };
+}
+
 export const merchantWebhooksApi = {
   listEndpoints: async (merchantId: string): Promise<WebhookEndpoint[]> => {
-    const res = await apiClient.get<{ success: boolean; data: WebhookEndpoint[] }>(
+    const res = await apiClient.get<{ success: boolean; data: RawWebhookEndpoint[] }>(
       `/merchants/${merchantId}/webhooks`
     );
-    return res.data.data;
+    return (res.data.data || []).map(normalizeEndpoint);
   },
 
   registerEndpoint: async (
     merchantId: string,
     payload: RegisterWebhookRequest
   ): Promise<WebhookEndpointCreated> => {
-    const res = await apiClient.post<{ success: boolean; data: WebhookEndpointCreated }>(
+    const res = await apiClient.post<{ success: boolean; data: RawWebhookEndpoint<WebhookEndpointCreated> }>(
       `/merchants/${merchantId}/webhooks`,
       payload
     );
-    return res.data.data;
+    return normalizeEndpoint(res.data.data);
   },
 
   getEndpoint: async (merchantId: string, endpointId: string): Promise<WebhookEndpoint> => {
-    const res = await apiClient.get<{ success: boolean; data: WebhookEndpoint }>(
+    const res = await apiClient.get<{ success: boolean; data: RawWebhookEndpoint }>(
       `/merchants/${merchantId}/webhooks/${endpointId}`
     );
-    return res.data.data;
+    return normalizeEndpoint(res.data.data);
   },
 
   updateEndpoint: async (
@@ -39,18 +50,18 @@ export const merchantWebhooksApi = {
     endpointId: string,
     payload: UpdateWebhookRequest
   ): Promise<WebhookEndpoint> => {
-    const res = await apiClient.put<{ success: boolean; data: WebhookEndpoint }>(
+    const res = await apiClient.put<{ success: boolean; data: RawWebhookEndpoint }>(
       `/merchants/${merchantId}/webhooks/${endpointId}`,
       payload
     );
-    return res.data.data;
+    return normalizeEndpoint(res.data.data);
   },
 
   toggleEndpoint: async (merchantId: string, endpointId: string): Promise<WebhookEndpoint> => {
-    const res = await apiClient.patch<{ success: boolean; data: WebhookEndpoint }>(
+    const res = await apiClient.patch<{ success: boolean; data: RawWebhookEndpoint }>(
       `/merchants/${merchantId}/webhooks/${endpointId}/toggle`
     );
-    return res.data.data;
+    return normalizeEndpoint(res.data.data);
   },
 
   deleteEndpoint: async (merchantId: string, endpointId: string): Promise<void> => {
@@ -61,10 +72,10 @@ export const merchantWebhooksApi = {
     merchantId: string,
     endpointId: string
   ): Promise<WebhookEndpointCreated> => {
-    const res = await apiClient.post<{ success: boolean; data: WebhookEndpointCreated }>(
+    const res = await apiClient.post<{ success: boolean; data: RawWebhookEndpoint<WebhookEndpointCreated> }>(
       `/merchants/${merchantId}/webhooks/${endpointId}/rotate-secret`
     );
-    return res.data.data;
+    return normalizeEndpoint(res.data.data);
   },
 
   getDeliveries: async (

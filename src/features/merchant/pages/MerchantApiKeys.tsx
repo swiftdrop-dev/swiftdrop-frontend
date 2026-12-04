@@ -133,7 +133,10 @@ export default function MerchantApiKeys() {
                   </p>
                   <p>
                     Created {new Date(key.createdAt).toLocaleDateString()} ·
-                    Expires {new Date(key.expiresAt).toLocaleString()}
+                    Expires{" "}
+                    {key.expiresAt
+                      ? new Date(key.expiresAt).toLocaleString()
+                      : "Never"}
                   </p>
                 </div>
                 <div className="merchant-actions">

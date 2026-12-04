@@ -21,11 +21,10 @@ export type ContactType = 'PRIMARY' | 'FINANCE' | 'OPERATIONS' | 'TECHNICAL';
 export type DocumentType =
   | 'BUSINESS_REGISTRATION'
   | 'TAX_CERTIFICATE'
-  | 'DIRECTOR_ID'
-  | 'PROOF_OF_ADDRESS'
-  | 'BANK_STATEMENT'
-  | 'OTHER';
-export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+  | 'DIRECTOR_NIC_PASSPORT'
+  | 'BANK_PASSBOOK'
+  | 'UTILITY_BILL';
+export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type SettlementCycle = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
 
 export interface MerchantContact {
@@ -87,8 +86,14 @@ export interface MerchantApiCredential {
   id: string;
   keyPrefix: string;
   environment: string;
-  status: string;
-  expiresAt?: string;
+  label?: string;
+  scopes?: string;
+  isActive?: boolean;
+  active?: boolean;
+  status?: string;
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  revokedAt?: string | null;
   createdAt: string;
 }
 
@@ -97,16 +102,19 @@ export interface ApiKeyCreatedResponse {
   keyPrefix: string;
   rawApiKey: string;
   environment: string;
-  expiresAt?: string;
+  label?: string;
+  scopes?: string;
+  expiresAt?: string | null;
 }
 
 export interface MerchantAuditLog {
   id: string;
   action: string;
+  performedBy?: string;
   performedByUserId?: string;
   performedByRole: string;
   notes?: string;
-  details?: Record<string, unknown>;
+  details?: string | Record<string, unknown>;
   createdAt: string;
 }
 
@@ -212,8 +220,10 @@ export interface UploadDocumentPayload {
 export interface GenerateApiKeyPayload {
   label?: string;
   environment?: string;
+  scopes?: string;
   expiryDays?: number;
   expiresInDays?: number;
+  expiresAt?: string;
 }
 
 export interface UpdateWebhookPayload {
@@ -254,9 +264,9 @@ export interface ApiKeyMetadata {
   id: string;
   name: string;
   publicId: string;
-  scopes: MerchantScope[];
+  scopes: string[];
   createdAt: string;
-  expiresAt: string;
+  expiresAt: string | null;
   revokedAt: string | null;
   replacementId: string | null;
   state: 'ACTIVE' | 'EXPIRED' | 'REVOKED';

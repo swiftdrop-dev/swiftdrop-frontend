@@ -21,7 +21,7 @@ const MerchantDashboard = lazy(() => import('../../features/merchant/pages/Merch
 const BulkBooking = lazy(() => import('../../features/merchant/pages/BulkBooking'));
 const MerchantParcels = lazy(() => import('../../features/merchant/pages/MerchantParcels'));
 import MerchantModuleBoundary from '../../features/merchant/components/MerchantModuleBoundary';
-const MerchantOnboarding = lazy(() => import('../../features/merchant/pages/MerchantOnboarding'));
+const MerchantOnboardingPage = lazy(() => import('../../features/merchant/pages/MerchantOnboardingPage'));
 const MerchantProfile = lazy(() => import('../../features/merchant/pages/MerchantProfile'));
 const MerchantApiKeys = lazy(() => import('../../features/merchant/pages/MerchantApiKeys'));
 const MerchantOrderCreate = lazy(() => import('../../features/merchant/pages/MerchantOrderCreate'));
@@ -88,7 +88,7 @@ export const AppRouter: React.FC = () => {
         {/* Merchant */}
         <Route path="/merchant" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantDashboard /></MerchantModuleBoundary></ProtectedRoute>} />
         <Route path="/merchant/book" element={<ProtectedRoute allowedRoles={['merchant']}><Navigate to="/merchant/orders/new" replace /></ProtectedRoute>} />
-        <Route path="/merchant/onboarding" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantOnboarding /></MerchantModuleBoundary></ProtectedRoute>} />
+        <Route path="/merchant/onboarding" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantOnboardingPage /></ProtectedRoute>} />
         <Route path="/merchant/profile" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantProfile /></MerchantModuleBoundary></ProtectedRoute>} />
         <Route path="/merchant/api-keys" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantApiKeys /></MerchantModuleBoundary></ProtectedRoute>} />
         <Route path="/merchant/webhooks" element={<ProtectedRoute allowedRoles={['merchant']}><MerchantModuleBoundary><MerchantWebhooksPage /></MerchantModuleBoundary></ProtectedRoute>} />

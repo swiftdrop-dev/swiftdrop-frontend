@@ -187,6 +187,18 @@ export const merchantApi = {
     return res.data.data;
   },
 
+  rotateApiKey: async (
+    merchantId: string,
+    credentialId: string,
+    expiresAt?: string
+  ): Promise<ApiKeyCreatedResponse> => {
+    const res = await apiClient.post<{ success: boolean; data: ApiKeyCreatedResponse }>(
+      `/merchants/${merchantId}/credentials/${encodeURIComponent(credentialId)}/rotate`,
+      expiresAt ? { expiresAt } : {}
+    );
+    return res.data.data;
+  },
+
   revokeApiKey: async (merchantId: string, credentialId: string): Promise<void> => {
     await apiClient.delete(`/merchants/${merchantId}/credentials/${credentialId}`);
   },
@@ -257,10 +269,14 @@ export const adminMerchantApi = {
       success: boolean;
       data: any;
     }>(`/merchants/admin/${merchantId}/approve`, {
-      rejectionReason: notes,
+      notes: notes?.trim() || undefined,
       pricingTier,
     });
-    return { merchant: normalizeMerchantProfile(res.data.data) };
+    const data = res.data.data;
+    return {
+      merchant: normalizeMerchantProfile(data),
+      initialApiKey: data?.initialApiKey,
+    };
   },
 
   rejectMerchant: async (merchantId: string, reason: string): Promise<MerchantProfile> => {
@@ -274,11 +290,11 @@ export const adminMerchantApi = {
   verifyDocument: async (
     merchantId: string,
     docId: string,
-    status: 'APPROVED' | 'REJECTED',
+    status: 'VERIFIED' | 'REJECTED',
     rejectionReason?: string
   ): Promise<MerchantDocument> => {
     const query = new URLSearchParams({
-      approve: (status === 'APPROVED').toString(),
+      approve: (status === 'VERIFIED').toString(),
     });
     if (rejectionReason) query.append('reason', rejectionReason);
 
@@ -297,7 +313,30 @@ export const adminMerchantApi = {
     const res = await apiClient.get<{ success: boolean; data: MerchantAuditLog[] }>(
       `/merchants/admin/${merchantId}/audit-logs`
     );
-    return res.data.data;
+    return (res.data.data || []).map((entry) => {
+      let formattedNotes = entry.notes;
+      if (!formattedNotes && entry.details) {
+        if (typeof entry.details === 'string') {
+          try {
+            const parsed = JSON.parse(entry.details) as Record<string, unknown>;
+            formattedNotes = Object.entries(parsed)
+              .map(([k, v]) => `${k}: ${String(v)}`)
+              .join(' · ');
+          } catch {
+            formattedNotes = entry.details;
+          }
+        } else if (typeof entry.details === 'object') {
+          formattedNotes = Object.entries(entry.details)
+            .map(([k, v]) => `${k}: ${String(v)}`)
+            .join(' · ');
+        }
+      }
+      return {
+        ...entry,
+        performedByUserId: entry.performedByUserId || entry.performedBy,
+        notes: formattedNotes,
+      };
+    });
   },
 };
 

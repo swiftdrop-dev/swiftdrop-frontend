@@ -200,43 +200,61 @@ export function liveIntegration(accountId: string): MerchantIntegration {
     },
     credentials: {
       list: async (page, size) => {
-        try {
-          const profile = await merchantApi.getMyProfile();
-          const keys = await merchantApi.listApiKeys(profile.id);
-          const mapped: ApiKeyMetadata[] = (keys || []).map((k) => ({
-            id: k.id,
-            name: k.keyPrefix,
-            publicId: k.keyPrefix,
-            scopes: ["orders:read", "orders:write"],
-            createdAt: k.createdAt,
-            expiresAt: k.expiresAt || new Date(Date.now() + 365 * 86400000).toISOString(),
-            revokedAt: null,
-            replacementId: null,
-            state: "ACTIVE",
-          }));
+        const profile = await merchantApi.getMyProfile();
+        const keys = await merchantApi.listApiKeys(profile.id);
+        const now = Date.now();
+        const mapped: ApiKeyMetadata[] = (keys || []).map((k) => {
+          const isRevoked =
+            k.isActive === false ||
+            k.active === false ||
+            Boolean(k.revokedAt) ||
+            k.status === "REVOKED";
+          const isExpired =
+            !isRevoked &&
+            Boolean(k.expiresAt) &&
+            new Date(k.expiresAt as string).getTime() <= now;
+          const scopes = (k.scopes || "")
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
           return {
-            data: mapped.slice(page * size, (page + 1) * size),
-            total: mapped.length,
-            page,
-            size,
+            id: k.id,
+            name: k.label && k.label.trim().length > 0 ? k.label : k.keyPrefix,
+            publicId: k.keyPrefix,
+            scopes,
+            createdAt: k.createdAt,
+            expiresAt: k.expiresAt ?? null,
+            revokedAt: k.revokedAt ?? null,
+            replacementId: null,
+            state: isRevoked ? "REVOKED" : isExpired ? "EXPIRED" : "ACTIVE",
           };
-        } catch {
-          return { data: [], total: 0, page, size };
-        }
+        });
+        return {
+          data: mapped.slice(page * size, (page + 1) * size),
+          total: mapped.length,
+          page,
+          size,
+        };
       },
       issue: async (data) => {
         const profile = await merchantApi.getMyProfile();
         const res = await merchantApi.generateApiKey(profile.id, {
           label: data.name,
           environment: "PRODUCTION",
+          scopes: data.scopes.join(","),
+          expiresAt: data.expiresAt,
         });
+        const scopes = (res.scopes || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
         const meta: ApiKeyMetadata = {
           id: res.id,
-          name: res.keyPrefix,
+          name: res.label && res.label.trim().length > 0 ? res.label : data.name,
           publicId: res.keyPrefix,
-          scopes: data.scopes,
+          scopes: scopes.length > 0 ? scopes : data.scopes,
           createdAt: new Date().toISOString(),
-          expiresAt: res.expiresAt || new Date(Date.now() + 365 * 86400000).toISOString(),
+          expiresAt: res.expiresAt ?? null,
           revokedAt: null,
           replacementId: null,
           state: "ACTIVE",
@@ -248,18 +266,18 @@ export function liveIntegration(accountId: string): MerchantIntegration {
       },
       rotate: async (id, expiresAt) => {
         const profile = await merchantApi.getMyProfile();
-        await merchantApi.revokeApiKey(profile.id, id);
-        const res = await merchantApi.generateApiKey(profile.id, {
-          label: "Rotated API Key",
-          environment: "PRODUCTION",
-        });
+        const res = await merchantApi.rotateApiKey(profile.id, id, expiresAt);
+        const scopes = (res.scopes || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
         const meta: ApiKeyMetadata = {
           id: res.id,
-          name: res.keyPrefix,
+          name: res.label && res.label.trim().length > 0 ? res.label : res.keyPrefix,
           publicId: res.keyPrefix,
-          scopes: ["orders:read", "orders:write"],
+          scopes,
           createdAt: new Date().toISOString(),
-          expiresAt: expiresAt || res.expiresAt || new Date(Date.now() + 365 * 86400000).toISOString(),
+          expiresAt: res.expiresAt ?? null,
           revokedAt: null,
           replacementId: null,
           state: "ACTIVE",

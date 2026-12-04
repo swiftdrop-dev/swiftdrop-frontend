@@ -88,6 +88,7 @@ const AssignedDeliveries: React.FC = () => {
   const [chosenStatus, setChosenStatus] = useState<string>('');
   const [failureReason, setFailureReason] = useState('');
   const [statusUpdateError, setStatusUpdateError] = useState<string | null>(null);
+  const [offerFeedback, setOfferFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Queries
   const { data, isPending, isError, isFetching, refetch } = useQuery({
@@ -110,9 +111,25 @@ const AssignedDeliveries: React.FC = () => {
   const respondOffer = useMutation({
     mutationFn: ({ id, decision, reason }: { id: string; decision: 'ACCEPT' | 'DECLINE'; reason?: string }) =>
       courierDeliveriesApi.respondToJobOffer(id, { decision, reason }),
-    onSuccess: async () => {
+    onMutate: () => {
+      setOfferFeedback(null);
+    },
+    onSuccess: async (_data, variables) => {
+      setOfferFeedback({
+        type: 'success',
+        message: variables.decision === 'ACCEPT'
+          ? 'Delivery offer accepted. Added to your delivery queue.'
+          : 'Delivery offer declined.',
+      });
       await queryClient.invalidateQueries({ queryKey: ['courier', 'job-offers'] });
       await queryClient.invalidateQueries({ queryKey: ['courier', 'assigned-deliveries'] });
+    },
+    onError: (err: unknown) => {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      const message = apiErr?.response?.data?.message
+        || apiErr?.message
+        || 'Unable to respond to the delivery offer. Please try again.';
+      setOfferFeedback({ type: 'error', message });
     },
   });
 
@@ -191,6 +208,27 @@ const AssignedDeliveries: React.FC = () => {
           lastSentAt={locationSharing.lastSentAt}
           onToggle={locationSharing.setEnabled}
         />
+      )}
+
+      {offerFeedback && (
+        <div
+          role={offerFeedback.type === 'error' ? 'alert' : 'status'}
+          style={{
+            marginBottom: 16,
+            padding: '12px 16px',
+            borderRadius: 10,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 14,
+            background: offerFeedback.type === 'error' ? 'var(--danger-bg, #fee2e2)' : 'var(--success-bg, #dcfce7)',
+            border: `1px solid ${offerFeedback.type === 'error' ? 'var(--danger-border, #fca5a5)' : 'var(--success-border, #86efac)'}`,
+            color: offerFeedback.type === 'error' ? 'var(--danger, #b91c1c)' : 'var(--success, #15803d)',
+          }}
+        >
+          {offerFeedback.type === 'error' ? <AlertCircle size={16} /> : <Check size={16} />}
+          <span>{offerFeedback.message}</span>
+        </div>
       )}
 
       {/* Pending Job Offers Section */}

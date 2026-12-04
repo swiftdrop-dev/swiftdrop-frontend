@@ -16,7 +16,19 @@ const DispatcherParcels: React.FC = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
 
-  const statuses = ['all', 'pending', 'assigned', 'picked_up', 'in_transit', 'delivered', 'cancelled'];
+  const statuses = [
+    'all',
+    'created',
+    'pending',
+    'assigned',
+    'picked_up',
+    'in_transit',
+    'out_for_delivery',
+    'delivered',
+    'failed',
+    'returned',
+    'cancelled',
+  ];
 
   const fetchParcels = useCallback(async (pageNum = 0) => {
     setLoading(true);
@@ -87,7 +99,7 @@ const DispatcherParcels: React.FC = () => {
                 setPage(0);
               }}
             >
-              {s === 'all' ? `All (${totalElements})` : s.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+              {s === 'all' ? `All (${totalElements})` : s.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
             </button>
           ))}
         </div>
