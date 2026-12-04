@@ -50,6 +50,7 @@ vi.mock("lucide-react", () => {
     ShoppingBag: Icon,
     Store: Icon,
     Bike: Icon,
+    Headset: Icon,
     SlidersHorizontal: Icon,
     Briefcase: Icon,
     Archive: Icon,

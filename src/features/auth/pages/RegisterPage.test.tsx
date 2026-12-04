@@ -96,8 +96,47 @@ describe('RegisterPage Google OAuth & Regression Tests', () => {
       email: 'standard@example.com',
       phone: '077-1234567',
       password: 'securepassword123',
+      role: 'customer',
     });
 
     expect(await screen.findByText('Customer Dashboard Screen')).toBeInTheDocument();
+  });
+
+  it('offers customer, merchant, courier and dispatcher but never admin', () => {
+    renderRegisterPage();
+
+    const options = screen.getAllByRole('radio').map(o => o.textContent ?? '').join(' ');
+    expect(options).toMatch(/Customer/);
+    expect(options).toMatch(/Merchant/);
+    expect(options).toMatch(/Courier/);
+    expect(options).toMatch(/Dispatcher/);
+    expect(options).not.toMatch(/admin/i);
+    expect(screen.getByRole('radio', { name: /customer/i })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows the approval screen and starts no session for a dispatcher signup', async () => {
+    vi.mocked(authService.register).mockResolvedValue({
+      token: null,
+      id: 'disp-1',
+      name: 'New Dispatcher',
+      email: 'disp@example.com',
+      role: 'dispatcher',
+      pendingApproval: true,
+    });
+
+    renderRegisterPage();
+
+    fireEvent.click(screen.getByRole('radio', { name: /dispatcher/i }));
+    expect(screen.getByText(/admin must approve this account/i)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: 'New Dispatcher' } });
+    fireEvent.change(screen.getByLabelText(/^email/i), { target: { value: 'disp@example.com' } });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: 'securepassword123' } });
+    fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+
+    expect(authService.register).toHaveBeenCalledWith(expect.objectContaining({ role: 'dispatcher' }));
+    expect(await screen.findByText(/waiting for approval/i)).toBeInTheDocument();
+    expect(localStorage.getItem('swiftdrop_token')).toBeNull();
+    expect(localStorage.getItem('swiftdrop_user')).toBeNull();
   });
 });
