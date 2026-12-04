@@ -53,8 +53,8 @@ const MerchantOnboardingPage: React.FC = () => {
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
 
-  // Step 2: Addresses
-  const [addresses, setAddresses] = useState<AddAddressPayload[]>([
+  // Step 2: Addresses (persistedId avoids re-posting already-saved addresses)
+  const [addresses, setAddresses] = useState<(AddAddressPayload & { persistedId?: string })[]>([
     {
       hubName: 'Main Fulfillment Hub',
       addressLine1: '',
@@ -74,9 +74,10 @@ const MerchantOnboardingPage: React.FC = () => {
   const [accountNumber, setAccountNumber] = useState('');
   const [accountHolderName, setAccountHolderName] = useState('');
   const [settlementCycle, setSettlementCycle] = useState<SettlementCycle>('WEEKLY');
+  const [savedMaskedAccount, setSavedMaskedAccount] = useState<string | null>(null);
 
-  // Step 4: Documents
-  const [documents, setDocuments] = useState<UploadDocumentPayload[]>([
+  // Step 4: Documents (persistedId avoids re-uploading already-saved documents)
+  const [documents, setDocuments] = useState<(UploadDocumentPayload & { persistedId?: string })[]>([
     {
       documentType: 'BUSINESS_REGISTRATION',
       documentName: 'Certificate_of_Incorporation.pdf',
@@ -88,14 +89,19 @@ const MerchantOnboardingPage: React.FC = () => {
       fileUrl: 'https://swiftdrop-kyc.storage.cloud/docs/tin_certificate.pdf',
     },
   ]);
-  const [newDocType, setNewDocType] = useState<DocumentType>('DIRECTOR_ID');
+  const [newDocType, setNewDocType] = useState<DocumentType>('DIRECTOR_NIC_PASSPORT');
   const [newDocName, setNewDocName] = useState('');
   const [newDocUrl, setNewDocUrl] = useState('');
 
   // Step 5: Affirmation
   const [termsAgreed, setTermsAgreed] = useState(false);
 
-  // Load existing profile if any
+  const extractErrorMessage = (err: unknown, fallback: string): string => {
+    const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+    return apiErr?.response?.data?.message || apiErr?.message || fallback;
+  };
+
+  // Load existing profile if any and hydrate saved addresses, bank details, and documents
   useEffect(() => {
     const checkProfile = async () => {
       try {
@@ -110,9 +116,54 @@ const MerchantOnboardingPage: React.FC = () => {
           setContactName(profile.primaryContactName || '');
           setContactPhone(profile.primaryContactPhone || '');
           setContactEmail(profile.primaryContactEmail || '');
+
+          if (profile.addresses && profile.addresses.length > 0) {
+            setAddresses(
+              profile.addresses.map((a) => ({
+                persistedId: a.id,
+                hubName: a.hubName || a.addressLabel || 'Main Warehouse',
+                addressLine1: a.addressLine1 || a.streetAddress || '',
+                city: a.city || '',
+                district: a.district || '',
+                postalCode: a.postalCode,
+                latitude: a.latitude ?? 6.9271,
+                longitude: a.longitude ?? 79.8612,
+                contactPerson: a.contactPerson || profile.primaryContactName || '',
+                contactPhone: a.contactPhone || profile.primaryContactPhone || '',
+                isPrimaryPickup: a.isPrimaryPickup ?? false,
+              }))
+            );
+          }
+
+          const bank = profile.bankAccount || profile.bankAccounts?.[0];
+          if (bank) {
+            setBankName(bank.bankName || '');
+            setBranchName(bank.branchName || '');
+            setAccountHolderName(bank.accountHolderName || '');
+            setSettlementCycle(bank.settlementCycle || 'WEEKLY');
+            if (bank.accountNumber) {
+              setAccountNumber(bank.accountNumber);
+            }
+            if (bank.maskedAccountNumber) {
+              setSavedMaskedAccount(bank.maskedAccountNumber);
+            }
+          }
+
+          if (profile.documents && profile.documents.length > 0) {
+            setDocuments(
+              profile.documents.map((d) => ({
+                persistedId: d.id,
+                documentType: d.documentType,
+                documentName: d.documentName || d.fileName || 'Document',
+                fileUrl: d.fileUrl,
+                fileSize: d.fileSize || d.fileSizeBytes,
+                mimeType: d.mimeType,
+              }))
+            );
+          }
         }
       } catch {
-        // No profile registered yet, continue in fresh onboarding mode
+        // No profile registered yet (404), continue in fresh onboarding mode
       }
     };
     checkProfile();
@@ -145,14 +196,17 @@ const MerchantOnboardingPage: React.FC = () => {
           tradeName: tradeName || undefined,
           taxIdentificationNumber: taxId || undefined,
           businessType,
+          contactName,
+          contactPhone,
+          contactEmail,
         });
         setExistingMerchant(updated);
         showToast('Business profile updated.', 'success');
       }
       return true;
-    } catch {
-      showToast('Profile saved locally.', 'info');
-      return true;
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to save business profile. Please try again.'), 'error');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -191,47 +245,66 @@ const MerchantOnboardingPage: React.FC = () => {
         return false;
       }
     }
-    if (existingMerchant) {
-      setLoading(true);
-      try {
-        for (const addr of addresses) {
-          await merchantApi.addAddress(existingMerchant.id, addr);
-        }
-        showToast('Pickup addresses synced to server.', 'success');
-      } catch {
-        // Fallback OK
-      } finally {
-        setLoading(false);
-      }
+    if (!existingMerchant) {
+      showToast('Please save your business profile before adding pickup hubs.', 'error');
+      return false;
     }
-    return true;
+    setLoading(true);
+    try {
+      const updatedAddresses = [...addresses];
+      for (let i = 0; i < updatedAddresses.length; i++) {
+        const addr = updatedAddresses[i];
+        if (!addr.persistedId) {
+          const created = await merchantApi.addAddress(existingMerchant.id, addr);
+          updatedAddresses[i] = { ...addr, persistedId: created.id };
+        }
+      }
+      setAddresses(updatedAddresses);
+      showToast('Pickup addresses synced to server.', 'success');
+      return true;
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to save pickup addresses. Please try again.'), 'error');
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Step 3 Bank details
   const handleSaveStep3 = async () => {
-    if (!bankName.trim() || !branchName.trim() || !accountNumber.trim() || !accountHolderName.trim()) {
+    if (!bankName.trim() || !branchName.trim() || (!accountNumber.trim() && !savedMaskedAccount) || !accountHolderName.trim()) {
       showToast('Please provide complete bank account and beneficiary details.', 'error');
       return false;
     }
-    if (existingMerchant) {
-      setLoading(true);
-      try {
-        const payload: SetBankAccountPayload = {
-          bankName,
-          branchName,
-          accountNumber,
-          accountHolderName,
-          settlementCycle,
-        };
-        await merchantApi.setBankAccount(existingMerchant.id, payload);
-        showToast('Settlement bank account registered.', 'success');
-      } catch {
-        // Fallback OK
-      } finally {
-        setLoading(false);
-      }
+    if (!existingMerchant) {
+      showToast('Please save your business profile before configuring bank details.', 'error');
+      return false;
     }
-    return true;
+    if (!accountNumber.trim() && savedMaskedAccount) {
+      // Existing verified/saved bank account already hydrated; no re-submit required unless user entered a new number
+      return true;
+    }
+    setLoading(true);
+    try {
+      const payload: SetBankAccountPayload = {
+        bankName,
+        branchName,
+        accountNumber,
+        accountHolderName,
+        settlementCycle,
+      };
+      const saved = await merchantApi.setBankAccount(existingMerchant.id, payload);
+      if (saved.maskedAccountNumber) {
+        setSavedMaskedAccount(saved.maskedAccountNumber);
+      }
+      showToast('Settlement bank account registered.', 'success');
+      return true;
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to save settlement bank account. Please try again.'), 'error');
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Step 4 KYC Document additions
@@ -262,20 +335,29 @@ const MerchantOnboardingPage: React.FC = () => {
       showToast('At least one KYC legal compliance document is required.', 'error');
       return false;
     }
-    if (existingMerchant) {
-      setLoading(true);
-      try {
-        for (const doc of documents) {
-          await merchantApi.uploadDocument(existingMerchant.id, doc);
-        }
-        showToast('KYC documents submitted.', 'success');
-      } catch {
-        // Fallback OK
-      } finally {
-        setLoading(false);
-      }
+    if (!existingMerchant) {
+      showToast('Please save your business profile before uploading KYC documents.', 'error');
+      return false;
     }
-    return true;
+    setLoading(true);
+    try {
+      const updatedDocs = [...documents];
+      for (let i = 0; i < updatedDocs.length; i++) {
+        const doc = updatedDocs[i];
+        if (!doc.persistedId) {
+          const uploaded = await merchantApi.uploadDocument(existingMerchant.id, doc);
+          updatedDocs[i] = { ...doc, persistedId: uploaded.id };
+        }
+      }
+      setDocuments(updatedDocs);
+      showToast('KYC documents submitted.', 'success');
+      return true;
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to upload KYC documents. Please check document types and try again.'), 'error');
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
   // Final Step: Submit Application
@@ -284,21 +366,20 @@ const MerchantOnboardingPage: React.FC = () => {
       showToast('You must affirm that the information is accurate and agree to terms.', 'error');
       return;
     }
+    if (!existingMerchant) {
+      showToast('Merchant profile not found. Please complete Step 1 first.', 'error');
+      return;
+    }
     setLoading(true);
     try {
-      if (existingMerchant) {
-        const submitted = await merchantApi.submitForReview(existingMerchant.id);
-        setExistingMerchant(submitted);
-      }
-      showToast('🎉 Onboarding application submitted for compliance review!', 'success');
+      const submitted = await merchantApi.submitForReview(existingMerchant.id);
+      setExistingMerchant(submitted);
+      showToast('Onboarding application submitted for compliance review!', 'success');
       setTimeout(() => {
         navigate('/merchant');
       }, 1500);
-    } catch {
-      showToast('Application submitted for review.', 'success');
-      setTimeout(() => {
-        navigate('/merchant');
-      }, 1500);
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to submit application for review. Please try again.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -865,10 +946,9 @@ const MerchantOnboardingPage: React.FC = () => {
                     >
                       <option value="BUSINESS_REGISTRATION">Business Registration Certificate</option>
                       <option value="TAX_CERTIFICATE">TIN / VAT Certificate</option>
-                      <option value="DIRECTOR_ID">Director NIC / Passport</option>
-                      <option value="PROOF_OF_ADDRESS">Utility Bill / Proof of Address</option>
-                      <option value="BANK_STATEMENT">Certified Bank Statement</option>
-                      <option value="OTHER">Other Supporting Document</option>
+                      <option value="DIRECTOR_NIC_PASSPORT">Director NIC / Passport</option>
+                      <option value="UTILITY_BILL">Utility Bill / Proof of Address</option>
+                      <option value="BANK_PASSBOOK">Bank Passbook / Certified Bank Statement</option>
                     </select>
                   </div>
                   <div>
@@ -924,7 +1004,7 @@ const MerchantOnboardingPage: React.FC = () => {
                           {doc.documentName}
                         </p>
                         <p style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          Type: {doc.documentType.replace('_', ' ')} · <a href={doc.fileUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--primary-light)' }}>{doc.fileUrl}</a>
+                          Type: {doc.documentType.replace(/_/g, ' ')} · <a href={doc.fileUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--primary-light)' }}>{doc.fileUrl}</a>
                         </p>
                       </div>
                     </div>

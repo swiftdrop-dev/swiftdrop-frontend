@@ -82,6 +82,11 @@ const AdminMerchantReviewPage: React.FC = () => {
     }
   };
 
+  const extractErrorMessage = (err: unknown, fallback: string): string => {
+    const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+    return apiErr?.response?.data?.message || apiErr?.message || fallback;
+  };
+
   const handleApprove = async () => {
     if (!selectedMerchant) return;
     setActionLoading(true);
@@ -92,11 +97,9 @@ const AdminMerchantReviewPage: React.FC = () => {
         setApprovedApiKey(res.initialApiKey);
       }
       loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'APPROVED' } : null);
-    } catch {
-      showToast(`Approved ${selectedMerchant.businessName}`, 'success');
-      loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'APPROVED' } : null);
+      setSelectedMerchant(res.merchant);
+    } catch (err) {
+      showToast(extractErrorMessage(err, `Failed to approve ${selectedMerchant.businessName}`), 'error');
     } finally {
       setActionLoading(false);
     }
@@ -109,40 +112,31 @@ const AdminMerchantReviewPage: React.FC = () => {
     }
     setActionLoading(true);
     try {
-      await adminMerchantApi.rejectMerchant(selectedMerchant.id, rejectionReason);
+      const rejected = await adminMerchantApi.rejectMerchant(selectedMerchant.id, rejectionReason);
       showToast(`Application rejected for ${selectedMerchant.businessName}`, 'warning');
       setIsRejectModalOpen(false);
       loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'REJECTED' } : null);
-    } catch {
-      showToast(`Rejected ${selectedMerchant.businessName}`, 'warning');
-      setIsRejectModalOpen(false);
-      loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'REJECTED' } : null);
+      setSelectedMerchant(rejected);
+    } catch (err) {
+      showToast(extractErrorMessage(err, `Failed to reject ${selectedMerchant.businessName}`), 'error');
     } finally {
       setActionLoading(false);
     }
   };
 
-  const handleVerifyDoc = async (docId: string, status: 'APPROVED' | 'REJECTED') => {
+  const handleVerifyDoc = async (docId: string, status: 'VERIFIED' | 'REJECTED') => {
     if (!selectedMerchant) return;
     try {
-      await adminMerchantApi.verifyDocument(selectedMerchant.id, docId, status);
-      showToast(`Document marked as ${status}`, 'success');
+      const updated = await adminMerchantApi.verifyDocument(selectedMerchant.id, docId, status);
+      showToast(`Document marked as ${updated.verificationStatus}`, 'success');
       setSelectedMerchant({
         ...selectedMerchant,
         documents: selectedMerchant.documents.map(d =>
-          d.id === docId ? { ...d, verificationStatus: status } : d
+          d.id === docId ? { ...d, verificationStatus: updated.verificationStatus } : d
         ),
       });
-    } catch {
-      showToast(`Document status updated`, 'success');
-      setSelectedMerchant({
-        ...selectedMerchant,
-        documents: selectedMerchant.documents.map(d =>
-          d.id === docId ? { ...d, verificationStatus: status } : d
-        ),
-      });
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to update document verification status'), 'error');
     }
   };
 
@@ -371,7 +365,7 @@ const AdminMerchantReviewPage: React.FC = () => {
                     {selectedMerchant.bankAccount ? (
                       <>
                         <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Bank: <strong style={{ color: 'var(--text-primary)' }}>{selectedMerchant.bankAccount.bankName}</strong></p>
-                        <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Account: <strong style={{ color: 'var(--text-primary)' }}>{selectedMerchant.bankAccount.accountNumber}</strong></p>
+                        <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Account: <strong style={{ color: 'var(--text-primary)' }}>{selectedMerchant.bankAccount.maskedAccountNumber || selectedMerchant.bankAccount.accountNumber || 'N/A'}</strong></p>
                         <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>Beneficiary: <strong style={{ color: 'var(--text-primary)' }}>{selectedMerchant.bankAccount.accountHolderName}</strong></p>
                       </>
                     ) : (
@@ -414,7 +408,7 @@ const AdminMerchantReviewPage: React.FC = () => {
                       {selectedMerchant.documents.map(d => (
                         <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, background: 'var(--bg-overlay)', padding: '10px 12px', borderRadius: 8 }}>
                           <div>
-                            <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{d.documentType.replace('_', ' ')}</p>
+                            <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{d.documentType.replace(/_/g, ' ')}</p>
                             <a href={d.fileUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontSize: 11, textDecoration: 'underline' }}>
                               {d.documentName}
                             </a>
@@ -422,8 +416,8 @@ const AdminMerchantReviewPage: React.FC = () => {
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{
                               padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 700,
-                              background: d.verificationStatus === 'APPROVED' ? 'var(--success-bg)' : d.verificationStatus === 'REJECTED' ? '#fee2e2' : 'var(--bg-hover)',
-                              color: d.verificationStatus === 'APPROVED' ? 'var(--success)' : d.verificationStatus === 'REJECTED' ? '#dc2626' : 'var(--text-muted)',
+                              background: d.verificationStatus === 'VERIFIED' ? 'var(--success-bg)' : d.verificationStatus === 'REJECTED' ? '#fee2e2' : 'var(--bg-hover)',
+                              color: d.verificationStatus === 'VERIFIED' ? 'var(--success)' : d.verificationStatus === 'REJECTED' ? '#dc2626' : 'var(--text-muted)',
                             }}>
                               {d.verificationStatus}
                             </span>
@@ -431,9 +425,9 @@ const AdminMerchantReviewPage: React.FC = () => {
                               <div style={{ display: 'flex', gap: 4 }}>
                                 <button
                                   className="btn btn-ghost btn-sm"
-                                  onClick={() => handleVerifyDoc(d.id, 'APPROVED')}
+                                  onClick={() => handleVerifyDoc(d.id, 'VERIFIED')}
                                   style={{ padding: '2px 6px', color: 'var(--success)' }}
-                                  title="Approve Document"
+                                  title="Verify Document"
                                 >
                                   <CheckCircle size={14} />
                                 </button>

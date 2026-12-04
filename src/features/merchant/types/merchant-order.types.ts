@@ -1,4 +1,5 @@
 export const ORDER_STATUSES = [
+  "CREATED",
   "PENDING",
   "ASSIGNED",
   "PICKED_UP",
