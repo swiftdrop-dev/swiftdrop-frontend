@@ -45,6 +45,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = useCallback(async (email: string, password: string) => {
     try {
       const data = await authService.login({ email, password });
+      if (!data.token) {
+        return { success: false, error: 'Sign-in failed. Please try again.' };
+      }
 
       // Build the User object from the API response
       const loggedInUser: User = {
@@ -81,6 +84,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const data = await authService.register(formData);
 
+      if (data.pendingApproval || !data.token) {
+        // Courier/dispatcher: no session until an admin activates the account.
+        return { success: true, pendingApproval: true };
+      }
+
       const newUser: User = {
         id: data.id,
         email: data.email,
@@ -106,6 +114,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const googleLogin = useCallback(async (idToken: string) => {
     try {
       const data = await authService.googleLogin(idToken);
+      if (!data.token) {
+        return { success: false, error: 'Google sign-in failed. Please try again.' };
+      }
 
       const loggedInUser: User = {
         id: data.id,
