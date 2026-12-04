@@ -8,6 +8,7 @@ import type {
   MerchantOrder,
   MerchantOrderCreate,
 } from "../types/merchant-order.types";
+import { randomUUID } from "../../../lib/uuid";
 export function useMerchantOrderSubmission() {
   const api = useMerchantIntegration();
   const [attempt, setAttempt] = useState<{ key: string; payload: MerchantOrderCreate } | null>(
@@ -30,7 +31,7 @@ export function useMerchantOrderSubmission() {
     )
       return;
     const activeAttempt = attempt ?? {
-        key: crypto.randomUUID(),
+        key: randomUUID(),
         payload: structuredClone(payload),
       };
     if (!attempt) setAttempt(activeAttempt);

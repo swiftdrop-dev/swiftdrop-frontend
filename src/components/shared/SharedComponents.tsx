@@ -216,8 +216,15 @@ interface BarChartProps {
 
 export const SimpleBarChart: React.FC<BarChartProps> = ({ data, color }) => {
   const max = Math.max(...data.map(d => d.value), 1);
+  // Bars keep a readable minimum width, so long ranges scroll sideways. Start at the right-hand end:
+  // the most recent days (today) are what people look for, and were previously clipped off.
+  const chartRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const el = chartRef.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [data]);
   return (
-    <div className="bar-chart">
+    <div className="bar-chart" ref={chartRef}>
       {data.map((d, i) => (
         <div key={i} className="bar-item">
           <div
@@ -259,6 +266,7 @@ import { useCallback, useRef } from 'react';
 import { ToastContext } from './toastContext';
 import type { Toast, ToastType } from '../../types/global.types';
 import { CheckCircle2, AlertTriangle, Info, XCircle } from 'lucide-react';
+import { randomUUID } from '../../lib/uuid';
 
 
 
@@ -267,7 +275,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const timerRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const showToast = useCallback((message: string, type: ToastType = 'info') => {
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     setToasts(p => [...p, { id, type, message }]);
     const t = setTimeout(() => {
       setToasts(p => p.filter(t => t.id !== id));
