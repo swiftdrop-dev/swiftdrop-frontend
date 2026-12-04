@@ -10,9 +10,13 @@ import { EmptyState, Modal, StatusBadge } from '../../../components/shared/Share
 import type { ParcelStatus } from '../../../types/global.types';
 import { courierDeliveriesApi } from '../api/deliveries.api';
 import type { AssignedDelivery, DispatchJobOffer } from '../types/delivery.types';
+import { useCourierLocationSharing } from '../hooks/useCourierLocationSharing';
+import { LocationSharingBanner } from '../components/LocationSharingBanner';
 import './AssignedDeliveries.css';
 
 const PAGE_SIZE = 20;
+// While carrying a parcel in one of these statuses the courier's position is shared with its customer
+const LOCATION_SHARING_STATUSES = new Set(['picked_up', 'in_transit', 'out_for_delivery']);
 const KNOWN_STATUSES: ParcelStatus[] = [
   'pending', 'assigned', 'picked_up', 'in_transit', 'out_for_delivery',
   'delivered', 'failed', 'cancelled', 'returned',
@@ -131,6 +135,9 @@ const AssignedDeliveries: React.FC = () => {
     });
   }, [deliveries, search, statusFilter]);
 
+  const carryingParcels = deliveries.some(delivery => LOCATION_SHARING_STATUSES.has(delivery.status));
+  const locationSharing = useCourierLocationSharing(carryingParcels);
+
   const statusOptions = useMemo(
     () => (selectedDelivery ? getNextStatusOptions(selectedDelivery.status) : []),
     [selectedDelivery]
@@ -176,6 +183,15 @@ const AssignedDeliveries: React.FC = () => {
         </div>
         <Link to="/courier" className="btn btn-secondary deliveries-back"><ArrowLeft size={16} /> Dashboard</Link>
       </div>
+
+      {carryingParcels && (
+        <LocationSharingBanner
+          status={locationSharing.status}
+          enabled={locationSharing.enabled}
+          lastSentAt={locationSharing.lastSentAt}
+          onToggle={locationSharing.setEnabled}
+        />
+      )}
 
       {/* Pending Job Offers Section */}
       {pendingOffers.length > 0 && (

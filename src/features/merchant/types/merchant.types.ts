@@ -1,4 +1,13 @@
-export type MerchantStatus = 'DRAFT' | 'PENDING' | 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
+// Mirrors merchant-service MerchantStatus. 'PENDING' is kept for the local sample fixtures.
+export type MerchantStatus =
+  | 'DRAFT'
+  | 'PENDING'
+  | 'SUBMITTED'
+  | 'UNDER_REVIEW'
+  | 'APPROVED'
+  | 'ACTIVE'
+  | 'REJECTED'
+  | 'SUSPENDED';
 export type PricingTier = 'STANDARD' | 'SILVER' | 'GOLD' | 'ENTERPRISE';
 export type BusinessType =
   | 'INDIVIDUAL'

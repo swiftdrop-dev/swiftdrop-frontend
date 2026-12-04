@@ -20,6 +20,7 @@ import {
   type WebhookEndpoint,
   type WebhookEventType,
 } from '../types/webhook.types';
+import { useLatestRequest } from '../../../hooks/useLatestRequest';
 
 export default function MerchantWebhooksPage() {
   const profile = useMerchantProfile();
@@ -30,6 +31,7 @@ export default function MerchantWebhooksPage() {
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([]);
   const [loadingEndpoints, setLoadingEndpoints] = useState(false);
   const [endpointsError, setEndpointsError] = useState<string | null>(null);
+  const [deliveriesError, setDeliveriesError] = useState<string | null>(null);
 
   // Delivery logs state
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
@@ -44,8 +46,9 @@ export default function MerchantWebhooksPage() {
   const [selectedDelivery, setSelectedDelivery] = useState<WebhookDeliveryDetail | null>(null);
   const [payloadCopied, setPayloadCopied] = useState(false);
 
-  // Register Modal state
+  // Register / Edit Modal state
   const [showRegisterDialog, setShowRegisterDialog] = useState(false);
+  const [editingEndpoint, setEditingEndpoint] = useState<WebhookEndpoint | null>(null);
   const [registerUrl, setRegisterUrl] = useState('');
   const [registerDescription, setRegisterDescription] = useState('');
   const [registerEvents, setRegisterEvents] = useState<WebhookEventType[]>(
@@ -53,6 +56,9 @@ export default function MerchantWebhooksPage() {
   );
   const [registering, setRegistering] = useState(false);
   const [registerError, setRegisterError] = useState<string | null>(null);
+
+  const isLocalDevReceiver = (value: string) =>
+    import.meta.env.DEV && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(value.trim());
 
   // Secret reveal modal state
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
@@ -82,8 +88,10 @@ export default function MerchantWebhooksPage() {
     }
   }, [merchantId]);
 
+  const beginDeliveriesRequest = useLatestRequest();
   const fetchDeliveries = useCallback(async () => {
     if (!merchantId) return;
+    const isCurrent = beginDeliveriesRequest();
     setLoadingDeliveries(true);
     try {
       const res = await merchantWebhooksApi.getDeliveries(merchantId, {
@@ -92,24 +100,34 @@ export default function MerchantWebhooksPage() {
         page,
         size: 15,
       });
+      if (!isCurrent()) return;
+      setDeliveriesError(null);
       setDeliveries(res.content || []);
       setTotalPages(res.totalPages || 1);
       setTotalElements(res.totalElements || 0);
     } catch (err) {
       console.error('Failed to load deliveries', err);
+      if (isCurrent()) {
+        setDeliveries([]);
+        setDeliveriesError('Could not load webhook delivery logs. Please try again.');
+      }
     } finally {
-      setLoadingDeliveries(false);
+      if (isCurrent()) setLoadingDeliveries(false);
     }
-  }, [merchantId, eventTypeFilter, statusFilter, page]);
+  }, [merchantId, eventTypeFilter, statusFilter, page, beginDeliveriesRequest]);
 
   useEffect(() => {
     if (merchantId) {
+      // Fetches from or subscribes to an external system; loading state is part of that sync.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchEndpoints();
     }
   }, [merchantId, fetchEndpoints]);
 
   useEffect(() => {
     if (merchantId && activeTab === 'logs') {
+      // Fetches from or subscribes to an external system; loading state is part of that sync.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchDeliveries();
     }
   }, [merchantId, activeTab, fetchDeliveries]);
@@ -118,11 +136,12 @@ export default function MerchantWebhooksPage() {
     e.preventDefault();
     if (!merchantId) return;
 
-    if (!registerUrl.trim()) {
+    const trimmedUrl = registerUrl.trim();
+    if (!trimmedUrl) {
       setRegisterError('Webhook URL is required.');
       return;
     }
-    if (!registerUrl.startsWith('https://')) {
+    if (!trimmedUrl.startsWith('https://') && !isLocalDevReceiver(trimmedUrl)) {
       setRegisterError('Webhook URL must use the HTTPS protocol (https://).');
       return;
     }
@@ -134,17 +153,26 @@ export default function MerchantWebhooksPage() {
     setRegistering(true);
     setRegisterError(null);
     try {
-      const created = await merchantWebhooksApi.registerEndpoint(merchantId, {
-        url: registerUrl.trim(),
-        description: registerDescription.trim() || undefined,
-        subscribedEvents: registerEvents,
-      });
+      if (editingEndpoint) {
+        await merchantWebhooksApi.updateEndpoint(merchantId, editingEndpoint.id, {
+          url: trimmedUrl,
+          description: registerDescription.trim() || undefined,
+          subscribedEvents: registerEvents,
+        });
+      } else {
+        const created = await merchantWebhooksApi.registerEndpoint(merchantId, {
+          url: trimmedUrl,
+          description: registerDescription.trim() || undefined,
+          subscribedEvents: registerEvents,
+        });
+        setRevealedSecret(created.secret);
+      }
 
       setShowRegisterDialog(false);
+      setEditingEndpoint(null);
       setRegisterUrl('');
       setRegisterDescription('');
       setRegisterEvents(ALL_WEBHOOK_EVENT_TYPES.map((e) => e.type));
-      setRevealedSecret(created.secret);
       await fetchEndpoints();
     } catch (err: any) {
       setRegisterError(err?.response?.data?.message || err?.message || 'Failed to register webhook');
@@ -237,6 +265,10 @@ export default function MerchantWebhooksPage() {
           style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           disabled={!isApproved}
           onClick={() => {
+            setEditingEndpoint(null);
+            setRegisterUrl('');
+            setRegisterDescription('');
+            setRegisterEvents(ALL_WEBHOOK_EVENT_TYPES.map((e) => e.type));
             setRegisterError(null);
             setShowRegisterDialog(true);
           }}
@@ -386,6 +418,21 @@ export default function MerchantWebhooksPage() {
                         type="button"
                         className="btn btn-secondary"
                         style={{ fontSize: '13px' }}
+                        onClick={() => {
+                          setEditingEndpoint(ep);
+                          setRegisterUrl(ep.url);
+                          setRegisterDescription(ep.description || '');
+                          setRegisterEvents(ep.subscribedEvents as WebhookEventType[]);
+                          setRegisterError(null);
+                          setShowRegisterDialog(true);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ fontSize: '13px' }}
                         onClick={() => handleToggle(ep)}
                       >
                         {ep.isActive ? 'Disable' : 'Enable'}
@@ -411,6 +458,11 @@ export default function MerchantWebhooksPage() {
       {/* Tab 2: Delivery Logs */}
       {activeTab === 'logs' && (
         <div>
+          {deliveriesError && (
+            <div className="merchant-notice merchant-status-rejected" role="alert" style={{ marginBottom: '14px', padding: '10px 14px' }}>
+              {deliveriesError}
+            </div>
+          )}
           {/* Filter Bar */}
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '16px' }}>
             <div>
@@ -613,9 +665,15 @@ export default function MerchantWebhooksPage() {
         </div>
       )}
 
-      {/* Register Webhook Modal */}
+      {/* Register / Edit Webhook Modal */}
       {showRegisterDialog && (
-        <MerchantDialog title="Register Webhook Endpoint" onClose={() => setShowRegisterDialog(false)}>
+        <MerchantDialog
+          title={editingEndpoint ? 'Edit Webhook Endpoint' : 'Register Webhook Endpoint'}
+          onClose={() => {
+            setShowRegisterDialog(false);
+            setEditingEndpoint(null);
+          }}
+        >
           <form onSubmit={handleRegister}>
             <p style={{ margin: '0 0 16px 0', fontSize: '14px', color: 'var(--text-secondary, #64748b)' }}>
               Configure your server endpoint to receive parcel lifecycle event updates. Your endpoint must accept JSON HTTP POST requests.
@@ -643,6 +701,16 @@ export default function MerchantWebhooksPage() {
               <span style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', display: 'block', marginTop: '4px' }}>
                 HTTPS is required. SSRF protection prohibits localhost, private RFC-1918, and internal addresses.
               </span>
+              {import.meta.env.DEV && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ fontSize: '12px', padding: '4px 8px', marginTop: '6px' }}
+                  onClick={() => setRegisterUrl('http://127.0.0.1:9091/webhooks/swiftdrop')}
+                >
+                  Use local mock receiver (http://127.0.0.1:9091/webhooks/swiftdrop)
+                </button>
+              )}
             </div>
 
             <div style={{ marginBottom: '14px' }}>
@@ -724,11 +792,20 @@ export default function MerchantWebhooksPage() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="btn btn-secondary" onClick={() => setShowRegisterDialog(false)}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setShowRegisterDialog(false);
+                  setEditingEndpoint(null);
+                }}
+              >
                 Cancel
               </button>
               <button type="submit" className="btn btn-primary" disabled={registering}>
-                {registering ? 'Registering...' : 'Register Endpoint'}
+                {registering
+                  ? editingEndpoint ? 'Saving...' : 'Registering...'
+                  : editingEndpoint ? 'Save Changes' : 'Register Endpoint'}
               </button>
             </div>
           </form>

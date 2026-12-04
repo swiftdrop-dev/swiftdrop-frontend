@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Sidebar, Header } from './SidebarAndHeader';
 import { ChatbotWidget } from '../../features/chatbot';
-import { useAuth } from '../../features/auth/context/AuthContext';
+import { useAuth } from '../../features/auth/context/useAuth';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;

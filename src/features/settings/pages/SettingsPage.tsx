@@ -1,7 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
-import { useAuth } from '../../auth/context/AuthContext';
+import { useAuth } from '../../auth/context/useAuth';
 
 const SettingsPage: React.FC = () => {
   const { user, logout } = useAuth();

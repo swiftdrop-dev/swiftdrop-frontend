@@ -1,8 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Bell, CheckCheck, RefreshCw, ExternalLink, Mail, MessageSquare, AlertCircle } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { notificationsApi } from '../api/notifications.api';
 import type { NotificationItem } from '../types/notification.types';
+import { parseEventData, useEventStream } from '../../../lib/useEventStream';
+import type { SseMessage } from '../../../lib/sse-client';
+
+interface UnreadSnapshot {
+  unreadCount: number;
+}
+
+interface NotificationPush {
+  notification: NotificationItem;
+  unreadCount: number;
+}
+
+const RECENT_LIMIT = 5;
 
 export const NotificationBellPopover: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -26,7 +39,7 @@ export const NotificationBellPopover: React.FC = () => {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await notificationsApi.getNotifications(0, 5);
+      const data = await notificationsApi.getNotifications(0, RECENT_LIMIT);
       setNotifications(data.content);
       setUnreadCount(data.unreadCount);
     } catch (err: any) {
@@ -36,11 +49,31 @@ export const NotificationBellPopover: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    fetchUnreadCount();
-    const interval = setInterval(fetchUnreadCount, 30000); // Poll every 30s
-    return () => clearInterval(interval);
+  // Live updates: the server pushes the unread count on connect and each new notification as it happens.
+  const onStreamMessage = useCallback((message: SseMessage) => {
+    if (message.event === 'snapshot') {
+      const snapshot = parseEventData<UnreadSnapshot>(message);
+      if (snapshot) setUnreadCount(snapshot.unreadCount);
+    } else if (message.event === 'notification') {
+      const push = parseEventData<NotificationPush>(message);
+      if (!push) return;
+      setUnreadCount(push.unreadCount);
+      setNotifications(prev =>
+        [push.notification, ...prev.filter(n => n.id !== push.notification.id)].slice(0, RECENT_LIMIT)
+      );
+    }
   }, []);
+  const isLive = useEventStream('/notifications/stream', { auth: true, onMessage: onStreamMessage }) === 'live';
+
+  // Fallback: poll only while the live stream is not connected.
+  useEffect(() => {
+    if (isLive) return;
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchUnreadCount();
+    const interval = setInterval(fetchUnreadCount, 30000);
+    return () => clearInterval(interval);
+  }, [isLive]);
 
   const handleToggle = () => {
     if (!isOpen) {

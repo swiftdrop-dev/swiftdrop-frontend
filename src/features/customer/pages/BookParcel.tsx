@@ -18,8 +18,8 @@ import {
 } from "lucide-react";
 
 import DashboardLayout from "../../../components/layout/DashboardLayout";
-import { useToast } from "../../../components/shared/SharedComponents";
-import { useAuth } from "../../auth/context/AuthContext";
+import { useToast } from "../../../components/shared/toastContext";
+import { useAuth } from "../../auth/context/useAuth";
 import { customerParcelApi } from "../services/customer-parcel.api";
 import {
   pricingService,
@@ -99,6 +99,22 @@ const DISTRICTS = [
   "Kegalle",
 ];
 
+const AUTO_CAPITALIZE_FIELDS = new Set([
+  "recipientName",
+  "pickupStreet",
+  "pickupCity",
+  "deliveryStreet",
+  "deliveryCity",
+  "description",
+  "specialInstructions",
+]);
+
+function capitalizeWords(value: string) {
+  return value.replace(/(^|\s)(\p{L})/gu, (_match, space, letter: string) =>
+    `${space}${letter.toLocaleUpperCase()}`,
+  );
+}
+
 const BookParcel: React.FC = () => {
   const navigate = useNavigate();
   const { showToast } = useToast();
@@ -132,14 +148,31 @@ const BookParcel: React.FC = () => {
   const [estimate, setEstimate] = useState<FeeEstimateResponse | null>(null);
   const [estimateLoading, setEstimateLoading] = useState(false);
   const [estimateError, setEstimateError] = useState<string | null>(null);
+  const weightCharge = estimate
+    ? Number((estimate.perKgFee * Number(form.weight)).toFixed(2))
+    : 0;
+  const standardFee = estimate
+    ? Number((estimate.baseFee + weightCharge).toFixed(2))
+    : 0;
+  const expressSurcharge = estimate
+    ? Number((estimate.totalEstimatedFee - standardFee).toFixed(2))
+    : 0;
+  const bulkHandlingFee = 150;
+  const bulkDiscount = estimate
+    ? Math.max(0, Number((standardFee + bulkHandlingFee - estimate.totalEstimatedFee).toFixed(2)))
+    : 0;
 
   function update<K extends keyof typeof form>(
     key: K,
     value: (typeof form)[K],
   ) {
+    const normalizedValue =
+      typeof value === "string" && AUTO_CAPITALIZE_FIELDS.has(key)
+        ? capitalizeWords(value)
+        : value;
     setForm((current) => ({
       ...current,
-      [key]: value,
+      [key]: normalizedValue,
     }));
   }
 
@@ -189,6 +222,12 @@ const BookParcel: React.FC = () => {
       return;
     }
 
+    if (!/^0\d{9}$/.test(form.recipientPhone)) {
+      setStep(1);
+      setError("Enter a valid Sri Lankan phone number with 10 digits, starting with 0.");
+      return;
+    }
+
     if (!estimate || estimateLoading) {
       setError("Please ensure a valid shipping fee estimate is calculated before confirming.");
       return;
@@ -211,7 +250,7 @@ const BookParcel: React.FC = () => {
 
       const bookingReq = {
         recipientName: form.recipientName.trim(),
-        recipientPhone: form.recipientPhone.replace(/[-\s]/g, "").trim(),
+        recipientPhone: form.recipientPhone,
         recipientAddress,
         pickupAddress,
         description: form.description.trim() || undefined,
@@ -533,14 +572,17 @@ const BookParcel: React.FC = () => {
                             id="recipientPhone"
                             type="tel"
                             className="form-input"
-                            placeholder="0771234567 or 077-1234567"
-                            pattern="(?:0\d{2}[-\s]?\d{3}[-\s]?\d{4}|0\d{9}|\+94\d{2}[-\s]?\d{3}[-\s]?\d{4}|\+94\d{9})"
-                            title="Enter 10 digits (e.g. 0771234567 or 077-1234567), or +94 followed by 9 digits"
+                            placeholder="0771234567"
+                            inputMode="numeric"
+                            autoComplete="tel-national"
+                            maxLength={10}
+                            pattern="0[0-9]{9}"
+                            title="Enter a 10-digit Sri Lankan phone number starting with 0, e.g. 0771234567"
                             value={form.recipientPhone}
                             onChange={(event) =>
                               update(
                                 "recipientPhone",
-                                event.target.value,
+                                event.target.value.replace(/\D/g, "").slice(0, 10),
                               )
                             }
                             required
@@ -916,11 +958,15 @@ const BookParcel: React.FC = () => {
                     }
                   >
                     <option value="STANDARD">Standard Delivery (1–2 Days)</option>
-                    <option value="EXPRESS">Express Priority (Next Day · 1.5x Rate)</option>
-                    <option value="BULK">Heavy Cargo & Bulk (&gt;10kg · 15% Weight Discount)</option>
+                    <option value="EXPRESS">Express Priority (route-based multiplier)</option>
+                    <option value="BULK">Heavy Cargo & Bulk (&gt;10kg · 15% weight discount + Rs. 150 handling)</option>
                   </select>
-                  <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
-                    Rates and delivery strategy are calculated dynamically via backend Strategy Pattern.
+                  <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4, lineHeight: 1.5 }}>
+                    {form.deliverySpeed === "EXPRESS"
+                      ? "Express fee = standard fee × the route's express multiplier. The extra charge is shown in the estimate."
+                      : form.deliverySpeed === "BULK"
+                        ? "Bulk fee = base rate + weight charge after a 15% discount + Rs. 150 handling. For parcels over 10 kg."
+                        : "Standard fee = route base rate + weight charge."}
                   </p>
                 </div>
 
@@ -1272,7 +1318,8 @@ const BookParcel: React.FC = () => {
                         </button>
                       </div>
                     ) : estimate ? (
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+                      <>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(155px, 1fr))", gap: 12 }}>
                         <div>
                           <p style={{ color: "var(--text-muted)", marginBottom: 2 }}>Base Fee</p>
                           <p style={{ color: "var(--text-primary)", fontWeight: 600 }}>
@@ -1280,11 +1327,35 @@ const BookParcel: React.FC = () => {
                           </p>
                         </div>
                         <div>
-                          <p style={{ color: "var(--text-muted)", marginBottom: 2 }}>Per-Kg Rate ({form.weight} kg)</p>
+                          <p style={{ color: "var(--text-muted)", marginBottom: 2 }}>Weight Charge ({form.weight} kg)</p>
                           <p style={{ color: "var(--text-primary)", fontWeight: 600 }}>
-                            Rs. {(estimate.perKgFee * Number(form.weight)).toFixed(2)}
+                            Rs. {weightCharge.toFixed(2)}
                           </p>
                         </div>
+                        {form.deliverySpeed === "EXPRESS" && (
+                          <div>
+                            <p style={{ color: "var(--text-muted)", marginBottom: 2 }}>Express Priority Charge</p>
+                            <p style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+                              + Rs. {expressSurcharge.toFixed(2)}
+                            </p>
+                          </div>
+                        )}
+                        {form.deliverySpeed === "BULK" && (
+                          <>
+                            <div>
+                              <p style={{ color: "var(--text-muted)", marginBottom: 2 }}>Bulk Weight Discount (15%)</p>
+                              <p style={{ color: "var(--success)", fontWeight: 600 }}>
+                                − Rs. {bulkDiscount.toFixed(2)}
+                              </p>
+                            </div>
+                            <div>
+                              <p style={{ color: "var(--text-muted)", marginBottom: 2 }}>Heavy Cargo Handling</p>
+                              <p style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+                                + Rs. {bulkHandlingFee.toFixed(2)}
+                              </p>
+                            </div>
+                          </>
+                        )}
                         <div>
                           <p style={{ color: "var(--text-muted)", marginBottom: 2 }}>Total Delivery Fee</p>
                           <p style={{ color: "var(--success)", fontWeight: 700, fontSize: 16 }}>
@@ -1292,6 +1363,14 @@ const BookParcel: React.FC = () => {
                           </p>
                         </div>
                       </div>
+                      <p style={{ margin: "12px 0 0", padding: "9px 10px", borderRadius: 8, background: "var(--bg-primary)", color: "var(--text-muted)", fontSize: 11, lineHeight: 1.5 }}>
+                        {form.deliverySpeed === "EXPRESS"
+                          ? `Standard route fee Rs. ${standardFee.toFixed(2)} + express charge Rs. ${expressSurcharge.toFixed(2)} (route multiplier).`
+                          : form.deliverySpeed === "BULK"
+                            ? `Base rate + weight charge after a 15% discount + Rs. ${bulkHandlingFee.toFixed(2)} handling.`
+                            : `Standard fee = base rate Rs. ${estimate.baseFee.toFixed(2)} + weight charge Rs. ${weightCharge.toFixed(2)}.`}
+                      </p>
+                      </>
                     ) : (
                       <p style={{ color: "var(--warning)", margin: 0 }}>
                         Fee calculation pending. Please verify package details.
@@ -1441,10 +1520,44 @@ const BookParcel: React.FC = () => {
                 </div>
 
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-secondary)" }}>
-                  <span>Per-kg Rate ({form.weight} kg)</span>
+                  <span>Weight Charge ({form.weight} kg)</span>
                   <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-                    Rs. {(estimate.perKgFee * Number(form.weight)).toFixed(2)}
+                    Rs. {weightCharge.toFixed(2)}
                   </span>
+                </div>
+
+                {form.deliverySpeed === "EXPRESS" && (
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-secondary)" }}>
+                    <span>Express Priority Charge</span>
+                    <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                      + Rs. {expressSurcharge.toFixed(2)}
+                    </span>
+                  </div>
+                )}
+
+                {form.deliverySpeed === "BULK" && (
+                  <>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-secondary)" }}>
+                      <span>Bulk Weight Discount (15%)</span>
+                      <span style={{ fontWeight: 600, color: "var(--success)" }}>
+                        − Rs. {bulkDiscount.toFixed(2)}
+                      </span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-secondary)" }}>
+                      <span>Heavy Cargo Handling</span>
+                      <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
+                        + Rs. {bulkHandlingFee.toFixed(2)}
+                      </span>
+                    </div>
+                  </>
+                )}
+
+                <div style={{ padding: "9px 10px", borderRadius: 8, background: "var(--bg-overlay)", color: "var(--text-muted)", fontSize: 11, lineHeight: 1.5 }}>
+                  {form.deliverySpeed === "EXPRESS"
+                    ? `Standard route fee Rs. ${standardFee.toFixed(2)} + express charge Rs. ${expressSurcharge.toFixed(2)}.`
+                    : form.deliverySpeed === "BULK"
+                      ? `Base rate + discounted weight charge + Rs. ${bulkHandlingFee.toFixed(2)} handling.`
+                      : `Base rate Rs. ${estimate.baseFee.toFixed(2)} + weight charge Rs. ${weightCharge.toFixed(2)}.`}
                 </div>
 
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-secondary)" }}>

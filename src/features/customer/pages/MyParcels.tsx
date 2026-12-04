@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, Suspense, lazy } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Search, Package, FileText, Download, Star } from "lucide-react";
+import { Search, Package, FileText, Download, Printer, Star, Info } from "lucide-react";
 
 import DashboardLayout from "../../../components/layout/DashboardLayout";
 import {
@@ -8,15 +8,19 @@ import {
   EmptyState,
   Modal,
   StatusTimeline,
-  useToast,
 } from "../../../components/shared/SharedComponents";
+import { useToast } from "../../../components/shared/toastContext";
 
 import { customerParcelApi, type ParcelBookingResponse } from "../services/customer-parcel.api";
 import { downloadReceipt } from "../services/receipt";
 
 import type { Parcel, ParcelStatus, ParcelSize, Address, StatusEvent } from "../../../types/global.types";
 import { trackingApi } from "../../tracking/api/tracking.api";
+import { useLiveTracking } from "../../tracking/hooks/useLiveTracking";
 import "../customer.css";
+
+// Leaflet is only downloaded when a courier position is actually shown.
+const CourierLiveMap = lazy(() => import("../../tracking/components/CourierLiveMap"));
 
 function parseAddress(addrStr?: string): Address {
   if (!addrStr) return { street: "", city: "", district: "" };
@@ -26,6 +30,13 @@ function parseAddress(addrStr?: string): Address {
     city: parts[1] || "",
     district: parts[2] || "",
   };
+}
+
+function formatAddress(address: Address) {
+  return [address.street, address.city, address.district]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(", ");
 }
 
 function mapStatus(backendStatus: string): ParcelStatus {
@@ -102,69 +113,79 @@ const MyParcels: React.FC = () => {
   const [timelineEvents, setTimelineEvents] = useState<StatusEvent[]>([]);
   const [trackingLoading, setTrackingLoading] = useState(false);
 
+  // Live tracking: status changes trigger a silent refetch; the courier position streams straight to the map.
+  const liveTracking = useLiveTracking(selectedParcel?.trackingNumber, "owner");
+  const isLive = liveTracking.streamState === "live";
+  const selectedTrackingNumber = selectedParcel?.trackingNumber;
+  const selectedIsTerminal = !!selectedParcel && ["delivered", "cancelled", "returned"].includes(selectedParcel.status);
+
+  const fetchTimeline = useCallback(async (isSilent: boolean, isCancelled: () => boolean) => {
+    if (!selectedParcel) return;
+    try {
+      if (!isSilent) {
+        setTrackingLoading(true);
+      }
+      let trackingData;
+      try {
+        trackingData = await trackingApi.getCustomerTracking(selectedParcel.trackingNumber);
+      } catch {
+        trackingData = await trackingApi.getPublicTracking(selectedParcel.trackingNumber);
+      }
+      if (!isCancelled() && trackingData?.timeline) {
+        const events = trackingData.timeline.map((item) => ({
+          status: mapStatus(item.status),
+          timestamp: item.timestamp,
+          note: item.description || item.title,
+          location: item.location || undefined,
+        }));
+        if (events.length > 0) {
+          setTimelineEvents(events);
+        } else {
+          setTimelineEvents(selectedParcel.statusHistory);
+        }
+        if (trackingData.status) {
+          const mapped = mapStatus(trackingData.status);
+          setSelectedParcel((prev) => prev && prev.status !== mapped ? { ...prev, status: mapped } : prev);
+        }
+      }
+    } catch {
+      if (!isCancelled()) {
+        setTimelineEvents(selectedParcel.statusHistory);
+      }
+    } finally {
+      if (!isCancelled() && !isSilent) {
+        setTrackingLoading(false);
+      }
+    }
+    // Re-created only when another parcel is opened; status changes must not re-trigger fetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTrackingNumber]);
+
+  // Initial load, then a silent refresh whenever the live stream reports a change.
   useEffect(() => {
-    if (!selectedParcel) {
+    if (!selectedTrackingNumber) {
       setTimelineEvents([]);
       return;
     }
-    let isCancelled = false;
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
-
-    const fetchTimeline = async (isSilent = false) => {
-      try {
-        if (!isSilent) {
-          setTrackingLoading(true);
-        }
-        let trackingData;
-        try {
-          trackingData = await trackingApi.getCustomerTracking(selectedParcel.trackingNumber);
-        } catch {
-          trackingData = await trackingApi.getPublicTracking(selectedParcel.trackingNumber);
-        }
-        if (!isCancelled && trackingData?.timeline) {
-          const events = trackingData.timeline.map((item) => ({
-            status: mapStatus(item.status),
-            timestamp: item.timestamp,
-            note: item.description || item.title,
-            location: item.location || undefined,
-          }));
-          if (events.length > 0) {
-            setTimelineEvents(events);
-          } else {
-            setTimelineEvents(selectedParcel.statusHistory);
-          }
-          if (trackingData.status) {
-            const mapped = mapStatus(trackingData.status);
-            setSelectedParcel((prev) => prev && prev.status !== mapped ? { ...prev, status: mapped } : prev);
-          }
-        }
-      } catch {
-        if (!isCancelled) {
-          setTimelineEvents(selectedParcel.statusHistory);
-        }
-      } finally {
-        if (!isCancelled && !isSilent) {
-          setTrackingLoading(false);
-        }
-      }
-    };
-
-    fetchTimeline(false);
-
-    const isTerminal = ["delivered", "cancelled", "returned"].includes(selectedParcel.status);
-    if (!isTerminal) {
-      pollTimer = setInterval(() => {
-        fetchTimeline(true);
-      }, 15000);
-    }
-
+    let cancelled = false;
+    fetchTimeline(liveTracking.revision > 0, () => cancelled);
     return () => {
-      isCancelled = true;
-      if (pollTimer) {
-        clearInterval(pollTimer);
-      }
+      cancelled = true;
     };
-  }, [selectedParcel?.trackingNumber]);
+  }, [selectedTrackingNumber, liveTracking.revision, fetchTimeline]);
+
+  // Fallback polling, only while the live stream is unavailable.
+  useEffect(() => {
+    if (!selectedTrackingNumber || isLive || selectedIsTerminal) return;
+    let cancelled = false;
+    const pollTimer = setInterval(() => {
+      fetchTimeline(true, () => cancelled);
+    }, 15000);
+    return () => {
+      cancelled = true;
+      clearInterval(pollTimer);
+    };
+  }, [selectedTrackingNumber, isLive, selectedIsTerminal, fetchTimeline]);
 
   const [showReceipt, setShowReceipt] =
     useState<Parcel | null>(null);
@@ -275,6 +296,10 @@ const MyParcels: React.FC = () => {
     } finally {
       setDownloadingReceipt(false);
     }
+  }
+
+  function handleReceiptPrint() {
+    window.print();
   }
 
   function handleFeedbackSubmit(event: React.FormEvent) {
@@ -421,6 +446,13 @@ const MyParcels: React.FC = () => {
       </div>
 
       <div className="card">
+        <div className="tracking-help-note" role="note">
+          <Info size={16} aria-hidden="true" />
+          <span>
+            Click <strong>Track</strong> on any booking to see its delivery progress,
+            pickup and delivery details, and estimated delivery date.
+          </span>
+        </div>
         <div className="table-wrapper">
           {loading && parcels.length === 0 ? (
             <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--text-muted)" }}>
@@ -476,8 +508,12 @@ const MyParcels: React.FC = () => {
                     </td>
 
                     <td>
-                      {parcel.recipientAddress.city},{" "}
-                      {parcel.recipientAddress.district}
+                      <div>{parcel.recipientAddress.street || "—"}</div>
+                      <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                        {[parcel.recipientAddress.city, parcel.recipientAddress.district]
+                          .filter(Boolean)
+                          .join(", ") || "Address details unavailable"}
+                      </div>
                     </td>
 
                     <td>
@@ -600,18 +636,19 @@ const MyParcels: React.FC = () => {
                                 : "Rate"}
                             </button>
 
-                            <button
-                              className="btn btn-ghost btn-sm"
-                              aria-label={`View receipt for ${parcel.trackingNumber}`}
-                              onClick={() => {
-                                setReceiptError("");
-                                setShowReceipt(parcel);
-                              }}
-                            >
-                              <FileText size={12} />
-                            </button>
                           </>
                         )}
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`View receipt for ${parcel.trackingNumber}`}
+                          title="View / print receipt"
+                          onClick={() => {
+                            setReceiptError("");
+                            setShowReceipt(parcel);
+                          }}
+                        >
+                          <FileText size={12} /> Receipt
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -664,14 +701,12 @@ const MyParcels: React.FC = () => {
               <strong>{selectedParcel.description}</strong>
 
               <p>
-                Pickup: {selectedParcel.pickupAddress.street},{" "}
-                {selectedParcel.pickupAddress.city}
+                Pickup: {formatAddress(selectedParcel.pickupAddress) || "—"}
               </p>
 
               <p>
                 Delivery:{" "}
-                {selectedParcel.recipientAddress.street},{" "}
-                {selectedParcel.recipientAddress.city}
+                {formatAddress(selectedParcel.recipientAddress) || "—"}
               </p>
 
               <p>
@@ -684,6 +719,22 @@ const MyParcels: React.FC = () => {
             {trackingLoading && (
               <p style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 8 }}>
                 Loading live tracking events...
+              </p>
+            )}
+
+            {liveTracking.locationSharingActive && liveTracking.courierLocation && (
+              <Suspense
+                fallback={
+                  <p style={{ fontSize: 12, color: "var(--text-muted)" }}>Loading courier map...</p>
+                }
+              >
+                <CourierLiveMap location={liveTracking.courierLocation} />
+              </Suspense>
+            )}
+
+            {isLive && (
+              <p style={{ fontSize: 11, color: "var(--text-muted)", margin: "0 0 8px" }} role="status">
+                ● Live updates on
               </p>
             )}
 
@@ -700,18 +751,29 @@ const MyParcels: React.FC = () => {
         onClose={() => setShowReceipt(null)}
         title="Delivery Receipt"
         footer={
-          <button
-            className="btn btn-primary btn-sm"
-            disabled={downloadingReceipt}
-            onClick={handleReceiptDownload}
-          >
-            <Download size={14} />
-            {downloadingReceipt ? "Downloading..." : "Download Official PDF"}
-          </button>
+          <div className="receipt-modal-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleReceiptPrint}
+            >
+              <Printer size={14} />
+              Print Receipt
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={downloadingReceipt}
+              onClick={handleReceiptDownload}
+            >
+              <Download size={14} />
+              {downloadingReceipt ? "Downloading..." : "Download Official PDF"}
+            </button>
+          </div>
         }
       >
         {showReceipt && (
-          <div className="receipt">
+          <div className="receipt receipt-print">
             {receiptError && (
               <p role="alert" className="customer-error">
                 {receiptError}
@@ -721,7 +783,7 @@ const MyParcels: React.FC = () => {
             <div className="receipt-header">
               <p>SwiftDrop — Delivery Receipt</p>
               <strong>{showReceipt.trackingNumber}</strong>
-              <p>Delivered Successfully</p>
+              <p className="receipt-status">Parcel status: {showReceipt.status.replace(/_/g, " ")}</p>
             </div>
 
             <div className="receipt-body">
@@ -730,7 +792,7 @@ const MyParcels: React.FC = () => {
                 ["Phone", showReceipt.recipientPhone],
                 [
                   "Address",
-                  `${showReceipt.recipientAddress.street}, ${showReceipt.recipientAddress.city}`,
+                  formatAddress(showReceipt.recipientAddress) || "—",
                 ],
                 ["Package", showReceipt.description],
                 ["Weight", `${showReceipt.weight} kg`],

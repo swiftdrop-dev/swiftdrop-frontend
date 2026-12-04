@@ -11,8 +11,12 @@ import { useMerchantProfile } from "../hooks/useMerchantProfile";
 import { useMerchantOrders } from "../hooks/useMerchantOrders";
 export default function MerchantDashboard() {
   const profile = useMerchantProfile();
-  const orders = useMerchantOrders({ page: 0, size: 5 });
   const [params] = useSearchParams();
+  const isPreview = import.meta.env.DEV && Boolean(params.get("preview"));
+  const orders = useMerchantOrders(
+    { page: 0, size: 5 },
+    isPreview || profile.data?.status === "APPROVED",
+  );
   const link = (path: string) =>
     `${path}${import.meta.env.DEV && params.get("preview") ? `?preview=${params.get("preview")}` : ""}`;
   return (

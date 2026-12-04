@@ -57,6 +57,8 @@ const ProofOfDelivery: React.FC = () => {
   useEffect(() => {
     if (!photo) return;
     const objectUrl = URL.createObjectURL(photo);
+    // The object URL is a browser resource that must be created and revoked in an effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPhotoPreview(objectUrl);
     return () => {
       URL.revokeObjectURL(objectUrl);

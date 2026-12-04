@@ -10,7 +10,7 @@ import { dispatchApi } from '../api/dispatch.api';
 import type { CourierCandidate, DispatchJobListItem, DispatchJobSummary, PageResponse } from '../types/dispatch.types';
 import AssignCourier from './AssignCourier';
 
-vi.mock('../../auth/context/AuthContext', () => ({
+vi.mock('../../auth/context/useAuth', () => ({
   useAuth: () => ({
     user: { id: 'disp-1', name: 'Dispatcher', role: 'dispatcher', email: 'dispatcher@example.com' },
     isAuthenticated: true,

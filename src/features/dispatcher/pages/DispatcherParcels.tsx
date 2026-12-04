@@ -275,7 +275,7 @@ const DispatcherParcels: React.FC = () => {
             {selectedParcel.status && (
               <StatusTimeline
                 history={(selectedParcel as any).statusHistory || [
-                  { status: selectedParcel.status as any, timestamp: selectedParcel.createdAt || new Date().toISOString() },
+                  { status: selectedParcel.status as any, timestamp: selectedParcel.createdAt ?? '' },
                 ]}
                 currentStatus={selectedParcel.status as any}
               />

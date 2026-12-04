@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Calculator, Clock, RefreshCw, AlertCircle } from 'lucide-react';
 import { pricingService, type Zone, type FeeEstimateResponse } from '../../../services/pricing.service';
 
@@ -25,52 +25,67 @@ export const FeeEstimateWidget: React.FC<FeeEstimateWidgetProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [hasEstimateInput, setHasEstimateInput] = useState<boolean>(false);
+  // A ref, so a parent passing a new callback each render does not trigger another estimate.
+  const onFeeCalculatedRef = useRef(onFeeCalculated);
   useEffect(() => {
+    onFeeCalculatedRef.current = onFeeCalculated;
+  }, [onFeeCalculated]);
+
+  useEffect(() => {
+    let cancelled = false;
     pricingService.getActiveZones().then((data) => {
+      if (cancelled) return;
       setZones(data);
-      if (data.length >= 2 && !fromZoneId && !toZoneId) {
-        setFromZoneId(data[0].id);
-        setToZoneId(data[1].id);
+      if (data.length >= 2) {
+        // Keep a zone the caller already chose; otherwise default to the first two zones.
+        setFromZoneId((current) => current || data[0].id);
+        setToZoneId((current) => current || data[1].id);
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  useEffect(() => {
-    if (!fromZoneId || !toZoneId || !weightKg || weightKg <= 0) {
-      setEstimate(null);
-      return;
-    }
+  const canEstimate = Boolean(fromZoneId && toZoneId && weightKg > 0);
+  if (canEstimate !== hasEstimateInput) {
+    // Clearing a stale estimate is derived from the inputs, not done in an effect.
+    setHasEstimateInput(canEstimate);
+    if (!canEstimate) setEstimate(null);
+  }
 
-    const timer = setTimeout(() => {
-      calculateEstimate();
+  useEffect(() => {
+    if (!canEstimate) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await pricingService.estimateFee({
+          fromZoneId: Number(fromZoneId),
+          toZoneId: Number(toZoneId),
+          weightKg: Number(weightKg),
+          deliveryType,
+        });
+        // Ignore a slow response for inputs the user has already changed.
+        if (cancelled) return;
+        setEstimate(result);
+        onFeeCalculatedRef.current?.(result.totalEstimatedFee);
+      } catch (err: unknown) {
+        if (cancelled) return;
+        setError(err instanceof Error && err.message ? err.message : 'Error connecting to pricing service');
+        setEstimate(null);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }, 300);
 
-    return () => clearTimeout(timer);
-  }, [fromZoneId, toZoneId, weightKg, deliveryType]);
-
-  const calculateEstimate = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const result = await pricingService.estimateFee({
-        fromZoneId: Number(fromZoneId),
-        toZoneId: Number(toZoneId),
-        weightKg: Number(weightKg),
-        deliveryType,
-      });
-
-      setEstimate(result);
-      if (onFeeCalculated) {
-        onFeeCalculated(result.totalEstimatedFee);
-      }
-    } catch (err: any) {
-      setError(err.message || 'Error connecting to pricing service');
-      setEstimate(null);
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [canEstimate, fromZoneId, toZoneId, weightKg, deliveryType]);
 
   return (
     <div className="card" style={{ maxWidth: 640, width: '100%', margin: '0 auto' }}>

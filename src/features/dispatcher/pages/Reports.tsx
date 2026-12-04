@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Download, TrendingUp, Award, Package, CheckCircle2, XCircle, Wallet, Timer, RefreshCw, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { SimpleBarChart } from '../../../components/shared/SharedComponents';
 import { reportsApi } from '../api/reports.api';
 import type { DashboardKpis, ParcelVolumeReport, CourierPerformanceItem } from '../types/reports.types';
+import { useLatestRequest } from '../../../hooks/useLatestRequest';
 
 const Reports: React.FC = () => {
   const [period, setPeriod] = useState<'7d' | '30d' | 'all'>('7d');
@@ -16,7 +17,9 @@ const Reports: React.FC = () => {
 
   const daysForPeriod = period === '7d' ? 7 : period === '30d' ? 30 : 90;
 
-  const loadReportData = async (isRefresh = false) => {
+  const beginReportRequest = useLatestRequest();
+  const loadReportData = useCallback(async (isRefresh = false) => {
+    const isCurrent = beginReportRequest();
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
@@ -27,6 +30,7 @@ const Reports: React.FC = () => {
         reportsApi.getParcelVolume(daysForPeriod),
         reportsApi.getCourierPerformance(),
       ]);
+      if (!isCurrent()) return;
 
       if (kpisRes.status === 'fulfilled' && kpisRes.value) {
         setKpis(kpisRes.value);
@@ -41,16 +45,20 @@ const Reports: React.FC = () => {
         setCourierPerf(courierRes.value.couriers);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load report data');
+      if (isCurrent()) setError(err instanceof Error ? err.message : 'Failed to load report data');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (isCurrent()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  };
+  }, [daysForPeriod, beginReportRequest]);
 
   useEffect(() => {
-    loadReportData();
-  }, [period]);
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadReportData();
+  }, [loadReportData]);
 
   const dailyStats = Array.isArray(volume?.dailyStats) ? volume.dailyStats : [];
 
@@ -137,7 +145,7 @@ const Reports: React.FC = () => {
       {/* Partial Data Notice Banner - only display if actual secondary services are DOWN / unreachable */}
       {(() => {
         const unreachable = kpis?.sourceAvailability
-          ? Object.entries(kpis.sourceAvailability).filter(([_, s]) => s === 'DOWN').map(([srv]) => srv)
+          ? Object.entries(kpis.sourceAvailability).filter(([, s]) => s === 'DOWN').map(([srv]) => srv)
           : [];
         if (unreachable.length === 0) return null;
         return (

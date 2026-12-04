@@ -12,10 +12,11 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
-import { useToast, Modal } from '../../../components/shared/SharedComponents';
+import { Modal } from '../../../components/shared/SharedComponents';
+import { useToast } from '../../../components/shared/toastContext';
 import { dispatchApi } from '../api/dispatch.api';
 import { courierApi } from '../../courier/api/courier.api';
-import type { CourierProfile } from '../../courier/types/courier.types';
+import { dispatchCourierId, type CourierProfile } from '../../courier/types/courier.types';
 import type {
   DispatchJobSummary,
   DispatchJobListItem,
@@ -158,6 +159,8 @@ const AssignCourier: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadUnassignedQueue();
     const interval = setInterval(() => {
       loadUnassignedQueue(true);
@@ -166,11 +169,13 @@ const AssignCourier: React.FC = () => {
   }, [loadUnassignedQueue]);
 
   useEffect(() => {
+    // Fetches from or subscribes to an external system; loading state is part of that sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadFleet();
   }, [loadFleet]);
 
   const canAssign = (courier: CourierCandidate): boolean => {
-    const profile = fleet.find((item) => item.id === courier.courierId);
+    const profile = fleet.find((item) => dispatchCourierId(item) === courier.courierId);
     if (!profile) return true;
     return profile.available === true;
   };
@@ -467,7 +472,7 @@ const AssignCourier: React.FC = () => {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {fleet.map((courier, index) => {
             const available = courier.available === true;
-            const assignments = assignmentsByCourier[courier.id] ?? [];
+            const assignments = assignmentsByCourier[dispatchCourierId(courier)] ?? [];
             const vehicle = [courier.vehicleType, courier.vehiclePlate].filter(Boolean).join(' · ');
             return (
               <div key={courier.id} className="card animate-fade-in" style={{ animationDelay: `${index * 60}ms` }}>
