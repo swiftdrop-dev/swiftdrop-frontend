@@ -9,19 +9,24 @@ export interface LoginCredentials {
   password: string;
 }
 
+export type SignupRole = Exclude<UserRole, 'admin'>;
+
 export interface RegisterData {
   name: string;
   email: string;
   password: string;
   phone?: string;
+  role?: SignupRole;
 }
 
 export interface AuthApiResponse {
-  token: string;
+  
+  token: string | null;
   id: string;
   name: string;
   email: string;
   role: UserRole;
+  pendingApproval?: boolean;
 }
 
 // ── Service ───────────────────────────────────────────────────
@@ -38,6 +43,7 @@ export const authService = {
       email: data.email,
       password: data.password,
       ...(data.phone?.trim() ? { phone: data.phone.trim() } : {}),
+      ...(data.role ? { role: data.role } : {}),
     };
     const response = await apiClient.post<AuthApiResponse>('/auth/register', payload);
     return response.data;
