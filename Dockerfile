@@ -14,6 +14,9 @@ RUN npm run build
 
 # Stage 2: unprivileged nginx, uid 101, port 8080
 FROM nginxinc/nginx-unprivileged:1.27-alpine
+USER root
+RUN apk add --no-cache curl
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 8080
+USER 101
