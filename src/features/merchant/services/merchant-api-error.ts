@@ -16,7 +16,9 @@ export function merchantError(error: unknown): MerchantApiError {
     const code =
       typeof error.response?.data?.code === "string"
         ? error.response.data.code
-        : "REQUEST_FAILED";
+        : status === 409
+          ? "IDEMPOTENCY_CONFLICT"
+          : "REQUEST_FAILED";
     // Do not retain Axios config/request: it can contain credentials or personal data.
     const messages: Record<number, string> = {
       400: "Please check the form and try again.",

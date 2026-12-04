@@ -500,6 +500,7 @@ export default function MerchantWebhooksPage() {
                 <option value="SUCCESS">SUCCESS</option>
                 <option value="RETRYING">RETRYING</option>
                 <option value="FAILED">FAILED</option>
+                <option value="PROCESSING">PROCESSING</option>
                 <option value="PENDING">PENDING</option>
               </select>
             </div>

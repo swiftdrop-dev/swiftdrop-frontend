@@ -74,7 +74,7 @@ export const AppRouter: React.FC = () => {
         <Route path="/track" element={<PublicTracking />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/pricing" element={<Navigate to="/admin/pricing" replace />} />
+        <Route path="/pricing" element={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'var(--bg-base)' }}><FeeEstimateWidget /></div>} />
         <Route path="/estimate" element={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'var(--bg-base)' }}><FeeEstimateWidget /></div>} />
 
         {/* Customer */}

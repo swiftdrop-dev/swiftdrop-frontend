@@ -113,30 +113,5 @@ export const dispatchApi = {
     );
     return res.data.data;
   },
-
-  updateCourierProjection: async (payload: {
-    courierId: string;
-    courierName: string;
-    courierPhone: string;
-    vehicleType: string;
-    isAvailable: boolean;
-    currentLatitude: number;
-    currentLongitude: number;
-    rating?: number;
-    activeDeliveries?: number;
-  }): Promise<void> => {
-    const body = {
-      courierId: payload.courierId,
-      courierName: payload.courierName,
-      courierPhone: payload.courierPhone,
-      vehicleType: payload.vehicleType,
-      isAvailable: payload.isAvailable,
-      isOnline: true,
-      currentLatitude: payload.currentLatitude,
-      currentLongitude: payload.currentLongitude,
-      activeDeliveriesCount: payload.activeDeliveries || 0,
-    };
-    await apiClient.post('/dispatch/projections/couriers/sync', body);
-  },
 };
 

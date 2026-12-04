@@ -209,6 +209,7 @@ const BookParcel: React.FC = () => {
         .filter(Boolean)
         .join(", ");
 
+      const parsedDeclaredValue = form.declaredValue.trim() ? Number(form.declaredValue) : undefined;
       const bookingReq = {
         recipientName: form.recipientName.trim(),
         recipientPhone: form.recipientPhone.replace(/[-\s]/g, "").trim(),
@@ -220,9 +221,12 @@ const BookParcel: React.FC = () => {
         fragile: form.fragile,
         paymentMethod: form.paymentMethod.toUpperCase(),
         senderName: user.name,
+        senderPhone: (user as { phone?: string }).phone || undefined,
         fromZoneCode: mapDistrictToZoneCode(form.pickupDistrict),
         toZoneCode: mapDistrictToZoneCode(form.deliveryDistrict),
         deliveryType: form.deliverySpeed,
+        declaredValue: parsedDeclaredValue && Number.isFinite(parsedDeclaredValue) && parsedDeclaredValue > 0 ? parsedDeclaredValue : undefined,
+        specialInstructions: form.specialInstructions.trim() || undefined,
       };
 
       const booked = await customerParcelApi.bookParcel(bookingReq);

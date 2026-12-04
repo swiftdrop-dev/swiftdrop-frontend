@@ -16,6 +16,21 @@ export interface CreateParcelBookingRequest {
   fromZoneCode?: string;
   toZoneCode?: string;
   deliveryType?: string;
+  declaredValue?: number;
+  specialInstructions?: string;
+}
+
+export interface ParcelFeedbackRequest {
+  rating: number;
+  comment?: string;
+}
+
+export interface ParcelFeedbackResponse {
+  parcelId: string;
+  trackingNumber: string;
+  rating: number;
+  comment?: string | null;
+  submittedAt: string;
 }
 
 export interface ParcelBookingResponse {
@@ -87,5 +102,29 @@ export const customerParcelApi = {
       baseURL: PARCEL_API_BASE_URL,
     });
     return response.data;
+  },
+
+  submitFeedback: async (parcelId: string, request: ParcelFeedbackRequest): Promise<ParcelFeedbackResponse> => {
+    const response = await apiClient.post<ParcelFeedbackResponse>(
+      `/parcels/${encodeURIComponent(parcelId)}/feedback`,
+      request,
+      { baseURL: PARCEL_API_BASE_URL },
+    );
+    return response.data;
+  },
+
+  getFeedback: async (parcelId: string): Promise<ParcelFeedbackResponse | null> => {
+    try {
+      const response = await apiClient.get<ParcelFeedbackResponse>(
+        `/parcels/${encodeURIComponent(parcelId)}/feedback`,
+        { baseURL: PARCEL_API_BASE_URL },
+      );
+      return response.data;
+    } catch (err: unknown) {
+      if ((err as { response?: { status?: number } })?.response?.status === 404) {
+        return null;
+      }
+      throw err;
+    }
   },
 };

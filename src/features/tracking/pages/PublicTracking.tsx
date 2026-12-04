@@ -56,12 +56,14 @@ const PublicTracking: React.FC = () => {
   const [trackingNum, setTrackingNum] = useState(initialQuery);
   const [result, setResult] = useState<PublicTrackingResult | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const performLookup = useCallback(async (num: string, isSilent = false) => {
     if (!num.trim()) {
       setResult(null);
       setNotFound(false);
+      setErrorMessage(null);
       return;
     }
 
@@ -69,6 +71,7 @@ const PublicTracking: React.FC = () => {
       if (!isSilent) {
         setLoading(true);
         setNotFound(false);
+        setErrorMessage(null);
       }
       const res: PublicTrackingData = await trackingApi.getPublicTracking(num.trim());
       if (res && res.trackingNumber) {
@@ -83,30 +86,35 @@ const PublicTracking: React.FC = () => {
         setResult({
           trackingNumber: res.trackingNumber,
           status,
-          pickupCity: res.pickupCity || "Origin Hub",
+          pickupCity: res.pickupCity || "",
           pickupDistrict: res.pickupDistrict || "",
-          deliveryCity: res.deliveryCity || "Destination Area",
+          deliveryCity: res.deliveryCity || "",
           deliveryDistrict: res.deliveryDistrict || "",
           timeline: res.timeline || [],
-          statusHistory: history.length > 0 ? history : [
-            {
-              status,
-              timestamp: new Date().toISOString(),
-              note: `Status: ${res.status}`,
-            },
-          ],
+          statusHistory: history,
         });
         setNotFound(false);
+        setErrorMessage(null);
       } else {
         if (!isSilent) {
           setResult(null);
           setNotFound(true);
         }
       }
-    } catch {
+    } catch (err: unknown) {
       if (!isSilent) {
         setResult(null);
-        setNotFound(true);
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 404) {
+          setNotFound(true);
+          setErrorMessage(null);
+        } else {
+          setNotFound(false);
+          const msg = (err as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message
+            || (err instanceof Error ? err.message : null)
+            || "Tracking service is temporarily unavailable. Please try again.";
+          setErrorMessage(msg);
+        }
       }
     } finally {
       if (!isSilent) {
@@ -306,6 +314,31 @@ const PublicTracking: React.FC = () => {
             Please double-check and try again.
           </div>
         )}
+
+        {errorMessage && (
+          <div
+            role="alert"
+            style={{
+              marginTop: 16,
+              background: "var(--danger-bg)",
+              border: "1px solid var(--danger-border)",
+              borderRadius: 10,
+              padding: "12px 16px",
+              textAlign: "center",
+              color: "var(--danger)",
+              fontSize: 14,
+            }}
+          >
+            <p style={{ margin: "0 0 8px" }}>{errorMessage}</p>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => void performLookup(trackingNum.trim())}
+            >
+              Retry
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Tracking result */}
@@ -407,8 +440,9 @@ const PublicTracking: React.FC = () => {
                           From
                         </p>
                         <p style={{ color: "var(--text-secondary)" }}>
-                          {result.pickupCity}
-                          {result.pickupDistrict ? `, ${result.pickupDistrict}` : ""}
+                          {result.pickupCity
+                            ? `${result.pickupCity}${result.pickupDistrict ? `, ${result.pickupDistrict}` : ""}`
+                            : "Not disclosed (privacy protected)"}
                         </p>
                       </div>
                     </div>
@@ -428,8 +462,9 @@ const PublicTracking: React.FC = () => {
                           To
                         </p>
                         <p style={{ color: "var(--text-secondary)" }}>
-                          {result.deliveryCity}
-                          {result.deliveryDistrict ? `, ${result.deliveryDistrict}` : ""}
+                          {result.deliveryCity
+                            ? `${result.deliveryCity}${result.deliveryDistrict ? `, ${result.deliveryDistrict}` : ""}`
+                            : "Not disclosed (privacy protected)"}
                         </p>
                       </div>
                     </div>
@@ -509,10 +544,16 @@ const PublicTracking: React.FC = () => {
                   Delivery Progress
                 </p>
 
-                <StatusTimeline
-                  history={result.statusHistory}
-                  currentStatus={result.status}
-                />
+                {result.statusHistory.length > 0 ? (
+                  <StatusTimeline
+                    history={result.statusHistory}
+                    currentStatus={result.status}
+                  />
+                ) : (
+                  <p style={{ color: "var(--text-muted)", fontSize: 13 }}>
+                    No tracking milestones recorded yet.
+                  </p>
+                )}
               </div>
             </div>
           </div>
