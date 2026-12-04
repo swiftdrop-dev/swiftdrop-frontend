@@ -1,37 +1,47 @@
+# Pull requests and feature branches: lint, typecheck, unit tests and the production bundle.
+# Pushes to main are built and published by deploy.yml.
 name: SwiftDrop Frontend CI
 
 on:
-  push:
-    branches: [ main, dev, 'fix/**', 'feature/**' ]
   pull_request:
-    branches: [ main, dev ]
+  push:
+    branches: [dev, 'fix/**', 'feature/**', 'ci/**']
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   lint-and-build:
+    name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
-
+    timeout-minutes: 15
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: 'npm'
+          cache: npm
 
-      - name: Install Dependencies
-        run: npm ci
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npx vitest run
+      - name: vite build
+        env:
+          VITE_API_BASE_URL: /api/v1
+        run: npx vite build
 
-      - name: Run Linter
-        run: npm run lint
-
-      - name: Run Unit Tests
-        run: npm test
-
-      - name: Typecheck and Build Production Bundle
-        run: npm run build
-
+  # The nginx image is used by the local Kubernetes and Compose setups; AWS serves dist/ from S3.
+  container:
+    name: Build container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build container image
         run: |
           tag="$(tr -d '[:space:]' < IMAGE_TAG)"
