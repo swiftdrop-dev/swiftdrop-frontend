@@ -171,6 +171,10 @@ export const pricingService = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(rate),
     });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.message || `Failed to save rate: ${response.status}`);
+    }
     return await response.json();
   },
 };
