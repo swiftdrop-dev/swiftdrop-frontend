@@ -40,9 +40,15 @@ export const courierDeliveriesApi = {
     return response.data?.data ?? [];
   },
   respondToJobOffer: async (jobId: string, decision: CourierDecisionRequest): Promise<unknown> => {
+    const body: { accept: boolean; reason?: string } = {
+      accept: decision.decision === 'ACCEPT',
+    };
+    if (decision.reason && decision.reason.trim().length > 0) {
+      body.reason = decision.reason.trim();
+    }
     const response = await apiClient.post(
       `/dispatch/courier/jobs/${encodeURIComponent(jobId)}/decision`,
-      decision
+      body
     );
     return response.data;
   },
