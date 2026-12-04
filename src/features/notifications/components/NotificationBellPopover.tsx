@@ -63,7 +63,16 @@ export const NotificationBellPopover: React.FC = () => {
       );
     }
   }, []);
-  const isLive = useEventStream('/notifications/stream', { auth: true, onMessage: onStreamMessage }) === 'live';
+  // Shared: one connection per tab survives page changes (each page renders its own header).
+  const isLive = useEventStream('/notifications/stream', { auth: true, onMessage: onStreamMessage, shared: true }) === 'live';
+
+  // A stream reused from the previous page is already live and does not resend its connect-time
+  // snapshot, so load the count once. (A new stream sends a snapshot; while not live, polling runs.)
+  const liveOnMount = useRef(isLive);
+  useEffect(() => {
+    if (liveOnMount.current) fetchUnreadCount();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Fallback: poll only while the live stream is not connected.
   useEffect(() => {

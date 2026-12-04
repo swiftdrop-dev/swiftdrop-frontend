@@ -1,11 +1,12 @@
 import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventStreamOptions } from '../../../lib/sse-client';
 import { notificationsApi } from '../api/notifications.api';
 
 let stream: EventStreamOptions | null = null;
 vi.mock('../../../lib/sse-client', () => ({
+  TOKEN_STORAGE_KEY: 'swiftdrop_token',
   openEventStream: (options: EventStreamOptions) => {
     stream = options;
     return () => undefined;
@@ -13,11 +14,14 @@ vi.mock('../../../lib/sse-client', () => ({
 }));
 
 const { NotificationBellPopover } = await import('./NotificationBellPopover');
+const { closeSharedStreams } = await import('../../../lib/useEventStream');
 
 describe('NotificationBellPopover live updates', () => {
   beforeEach(() => {
     stream = null;
   });
+  // The bell shares its stream across mounts; start each test with a fresh connection.
+  afterEach(() => closeSharedStreams());
 
   it('updates the badge from pushed events and stops polling while live', async () => {
     const poll = vi.spyOn(notificationsApi, 'getUnreadCount').mockResolvedValue(0);
