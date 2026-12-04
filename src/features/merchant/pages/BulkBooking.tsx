@@ -4,6 +4,7 @@ import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { useToast } from '../../../components/shared/toastContext';
 import type { ParcelSize } from '../../../types/global.types';
 import { merchantApi } from '../api/merchant.api';
+import { randomUUID } from '../../../lib/uuid';
 
 interface BulkRow {
   id: string;
@@ -20,7 +21,7 @@ interface BulkRow {
 const DISTRICTS = ['Colombo','Gampaha','Kalutara','Kandy','Galle','Matara','Jaffna','Kurunegala'];
 
 const emptyRow = (): BulkRow => ({
-  id: crypto.randomUUID(), recipientName: '', recipientPhone: '',
+  id: randomUUID(), recipientName: '', recipientPhone: '',
   deliveryAddress: '', district: 'Colombo', description: '',
   weight: 1, size: 'sm', paymentMethod: 'cod',
 });

@@ -259,6 +259,7 @@ import { useCallback, useRef } from 'react';
 import { ToastContext } from './toastContext';
 import type { Toast, ToastType } from '../../types/global.types';
 import { CheckCircle2, AlertTriangle, Info, XCircle } from 'lucide-react';
+import { randomUUID } from '../../lib/uuid';
 
 
 
@@ -267,7 +268,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const timerRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const showToast = useCallback((message: string, type: ToastType = 'info') => {
-    const id = crypto.randomUUID();
+    const id = randomUUID();
     setToasts(p => [...p, { id, type, message }]);
     const t = setTimeout(() => {
       setToasts(p => p.filter(t => t.id !== id));
