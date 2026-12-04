@@ -42,7 +42,11 @@ export const courierDeliveriesApi = {
   respondToJobOffer: async (jobId: string, decision: CourierDecisionRequest): Promise<unknown> => {
     const response = await apiClient.post(
       `/dispatch/courier/jobs/${encodeURIComponent(jobId)}/decision`,
-      decision
+      // Dispatch expects { accept: boolean, reason? }, not the UI's ACCEPT/DECLINE label.
+      {
+        accept: decision.decision === 'ACCEPT',
+        ...(decision.reason ? { reason: decision.reason } : {}),
+      }
     );
     return response.data;
   },
