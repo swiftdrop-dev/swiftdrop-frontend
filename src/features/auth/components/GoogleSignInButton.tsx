@@ -41,7 +41,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   loading = false,
 }) => {
   const [gisLoaded, setGisLoaded] = useState<boolean>(() => typeof window !== 'undefined' && !!window.google?.accounts?.id);
-  const clientId = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_CLIENT_ID) || '';
+  const configuredClientId = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GOOGLE_CLIENT_ID) || '';
+  // Google only accepts HTTPS (or localhost) origins; over plain HTTP it rejects the origin and
+  // logs errors. Do not load or initialise Google Identity Services there.
+  const secureContext = typeof window === 'undefined' || window.isSecureContext !== false;
+  const clientId = secureContext ? configuredClientId : '';
+  const unavailableReason = !secureContext && configuredClientId
+    ? 'Google Sign-In needs a secure (HTTPS) connection. Please use email and password.'
+    : '';
 
   // Use refs to avoid re-initializing GIS on parent re-renders
   const onCredentialRef = React.useRef(onCredential);
@@ -132,6 +139,10 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
 
   const handleClick = () => {
     if (disabled || loading) return;
+    if (unavailableReason) {
+      onErrorRef.current?.(unavailableReason);
+      return;
+    }
 
     if (window.google?.accounts?.id) {
       try {
@@ -172,8 +183,9 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
         type="button"
         className="btn btn-outline w-full google-signin-btn"
         onClick={handleClick}
-        disabled={disabled || loading}
+        disabled={disabled || loading || !!unavailableReason}
         aria-label={label}
+        title={unavailableReason || undefined}
         style={{
           display: 'flex',
           alignItems: 'center',
