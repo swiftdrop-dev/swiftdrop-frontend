@@ -82,8 +82,10 @@ export default function MerchantOrderCreate() {
           <h2>Order created</h2>
           <p>Tracking: {submission.result.trackingNumber}</p>
           <p>
-            Fee: {submission.result.currency}{" "}
-            {submission.result.totalFee.toFixed(2)}
+            Fee:{" "}
+            {typeof submission.result.totalFee === "number" && Number.isFinite(submission.result.totalFee)
+              ? `${submission.result.currency} ${submission.result.totalFee.toFixed(2)}`
+              : "Fee unavailable"}
           </p>
           <Link
             className="btn btn-primary"

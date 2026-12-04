@@ -29,6 +29,7 @@ const NotificationsPage: React.FC = () => {
   const [unreadOnly, setUnreadOnly] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
   const pageSize = 10;
@@ -61,6 +62,7 @@ const NotificationsPage: React.FC = () => {
 
   const handleMarkAsRead = async (id: string) => {
     setActionInProgress(id);
+    setActionError(null);
     try {
       await notificationsApi.markAsRead(id);
       setNotifications(prev =>
@@ -73,6 +75,7 @@ const NotificationsPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Failed to mark notification as read:', err);
+      setActionError(err?.response?.data?.message || err?.message || 'Failed to mark notification as read. Please try again.');
     } finally {
       setActionInProgress(null);
     }
@@ -80,6 +83,7 @@ const NotificationsPage: React.FC = () => {
 
   const handleMarkAllAsRead = async () => {
     setActionInProgress('ALL');
+    setActionError(null);
     try {
       await notificationsApi.markAllAsRead();
       setNotifications(prev =>
@@ -91,6 +95,7 @@ const NotificationsPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Failed to mark all as read:', err);
+      setActionError(err?.response?.data?.message || err?.message || 'Failed to mark all notifications as read. Please try again.');
     } finally {
       setActionInProgress(null);
     }
@@ -274,6 +279,39 @@ const NotificationsPage: React.FC = () => {
             )}
           </button>
         </div>
+
+        {/* Action Error Banner */}
+        {actionError && (
+          <div
+            role="alert"
+            style={{
+              padding: '12px 16px',
+              marginBottom: 16,
+              borderRadius: 10,
+              background: 'rgba(255, 77, 79, 0.08)',
+              border: '1px solid rgba(255, 77, 79, 0.35)',
+              color: 'var(--danger)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              fontSize: 13,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <AlertCircle size={16} />
+              <span>{actionError}</span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ padding: '4px 10px', fontSize: 12 }}
+              onClick={() => setActionError(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Content Area */}
         {isLoading && (

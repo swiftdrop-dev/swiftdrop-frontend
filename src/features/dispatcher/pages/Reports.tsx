@@ -313,7 +313,7 @@ const Reports: React.FC = () => {
         </div>
         <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {displayCouriers.length > 0 ? (
-            displayCouriers.sort((a, b) => (b.totalDeliveries || 0) - (a.totalDeliveries || 0)).map((c, i) => (
+            [...displayCouriers].sort((a, b) => (b.totalDeliveries || 0) - (a.totalDeliveries || 0)).map((c, i) => (
               <div key={c.courierId} style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                 <span style={{
                   width: 28, height: 28, borderRadius: '50%',

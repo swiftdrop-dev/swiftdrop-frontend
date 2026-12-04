@@ -52,11 +52,15 @@ export default function MerchantOrderDetail() {
               </dd>
               <dt>Delivery fee</dt>
               <dd>
-                {value.currency} {value.deliveryFee.toFixed(2)}
+                {typeof value.deliveryFee === "number" && Number.isFinite(value.deliveryFee)
+                  ? `${value.currency} ${value.deliveryFee.toFixed(2)}`
+                  : "Fee unavailable"}
               </dd>
               <dt>Total fee</dt>
               <dd>
-                {value.currency} {value.totalFee.toFixed(2)}
+                {typeof value.totalFee === "number" && Number.isFinite(value.totalFee)
+                  ? `${value.currency} ${value.totalFee.toFixed(2)}`
+                  : "Fee unavailable"}
               </dd>
               <dt>Payment method</dt>
               <dd>{value.details.paymentMethod}</dd>

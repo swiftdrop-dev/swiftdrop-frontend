@@ -167,6 +167,32 @@ const MyParcels: React.FC = () => {
     };
   }, [selectedTrackingNumber, liveTracking.revision, fetchTimeline]);
 
+  // Hydrate persisted feedback when viewing a delivered parcel
+  useEffect(() => {
+    if (!selectedParcel || selectedParcel.status !== "delivered" || selectedParcel.rating) {
+      return;
+    }
+    let cancelled = false;
+    customerParcelApi
+      .getFeedback(selectedParcel.id)
+      .then((fb) => {
+        if (cancelled || !fb) return;
+        const patch = {
+          rating: fb.rating,
+          feedbackComment: fb.comment || undefined,
+          feedbackSubmittedAt: fb.submittedAt,
+        };
+        setSelectedParcel((prev) => (prev && prev.id === selectedParcel.id ? { ...prev, ...patch } : prev));
+        setParcels((prev) => prev.map((p) => (p.id === selectedParcel.id ? { ...p, ...patch } : p)));
+      })
+      .catch(() => {
+        // Non-blocking: feedback section remains usable if lookup fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedParcel?.id, selectedParcel?.status]);
+
   // Fallback polling, only while the live stream is unavailable.
   useEffect(() => {
     if (!selectedTrackingNumber || isLive || selectedIsTerminal) return;
@@ -291,22 +317,43 @@ const MyParcels: React.FC = () => {
     }
   }
 
-  function handleFeedbackSubmit(event: React.FormEvent) {
+  const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  const [feedbackError, setFeedbackError] = useState("");
+
+  async function handleFeedbackSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!feedbackParcel) return;
+    if (!feedbackParcel || submittingFeedback) return;
 
-    const updated: Parcel = {
-      ...feedbackParcel,
-      rating: ratingVal,
-      feedbackComment: feedbackComment.trim() || undefined,
-      feedbackSubmittedAt: new Date().toISOString(),
-    };
+    setSubmittingFeedback(true);
+    setFeedbackError("");
+    try {
+      const saved = await customerParcelApi.submitFeedback(feedbackParcel.id, {
+        rating: ratingVal,
+        comment: feedbackComment.trim() || undefined,
+      });
 
-    setParcels((prev) =>
-      prev.map((p) => (p.id === updated.id ? updated : p)),
-    );
-    showToast("Thank you! Your feedback has been recorded.", "success");
-    setFeedbackParcel(null);
+      const updated: Parcel = {
+        ...feedbackParcel,
+        rating: saved.rating,
+        feedbackComment: saved.comment || undefined,
+        feedbackSubmittedAt: saved.submittedAt,
+      };
+
+      setParcels((prev) =>
+        prev.map((p) => (p.id === updated.id ? updated : p)),
+      );
+      showToast("Thank you! Your feedback has been recorded.", "success");
+      setFeedbackParcel(null);
+    } catch (err: any) {
+      const message =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Unable to submit feedback. Please try again.";
+      setFeedbackError(message);
+      showToast(message, "error");
+    } finally {
+      setSubmittingFeedback(false);
+    }
   }
 
   return (
@@ -915,6 +962,12 @@ const MyParcels: React.FC = () => {
               />
             </div>
 
+            {feedbackError && (
+              <p role="alert" style={{ color: "var(--danger)", fontSize: 13, margin: 0 }}>
+                {feedbackError}
+              </p>
+            )}
+
             <div
               style={{
                 display: "flex",
@@ -926,15 +979,20 @@ const MyParcels: React.FC = () => {
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => setFeedbackParcel(null)}
+                onClick={() => {
+                  setFeedbackError("");
+                  setFeedbackParcel(null);
+                }}
+                disabled={submittingFeedback}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 className="btn btn-primary btn-sm"
+                disabled={submittingFeedback}
               >
-                Submit Feedback
+                {submittingFeedback ? "Submitting..." : "Submit Feedback"}
               </button>
             </div>
           </form>

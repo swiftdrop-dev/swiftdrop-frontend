@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import {
+  AlertCircle,
   Package,
   PlusCircle,
   Clock,
@@ -85,16 +86,22 @@ const CustomerDashboard: React.FC = () => {
   const { user } = useAuth();
   const [myParcels, setMyParcels] = useState<Parcel[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchParcels = useCallback(async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await customerParcelApi.getMyParcels({ size: 20 });
       if (res && Array.isArray(res.content)) {
         setMyParcels(res.content.map(mapResponseToParcel));
+      } else {
+        setMyParcels([]);
       }
-    } catch (err) {
-      console.error("Failed to load customer dashboard parcels:", err);
+    } catch (err: unknown) {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      setMyParcels([]);
+      setError(apiErr?.response?.data?.message || apiErr?.message || "Could not load your shipments. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -228,9 +235,27 @@ const CustomerDashboard: React.FC = () => {
         </div>
 
         <div className="table-wrapper">
-          {loading && myParcels.length === 0 ? (
+          {loading && myParcels.length === 0 && !error ? (
             <div style={{ padding: "40px 20px", textAlign: "center", color: "var(--text-muted)" }}>
               Loading shipments...
+            </div>
+          ) : error ? (
+            <div role="alert">
+              <EmptyState
+                icon={<AlertCircle size={28} color="var(--danger)" />}
+                title="Unable to load shipments"
+                description={error}
+                action={
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => void fetchParcels()}
+                    disabled={loading}
+                  >
+                    {loading ? "Retrying..." : "Retry"}
+                  </button>
+                }
+              />
             </div>
           ) : recent.length === 0 ? (
             <EmptyState

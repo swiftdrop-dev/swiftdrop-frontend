@@ -62,18 +62,20 @@ export const dispatchApi = {
     return res.data.data;
   },
 
-  autoDispatch: async (jobId?: string): Promise<DispatchJob> => {
-    await apiClient.post<{ success: boolean; data: number }>(
+  autoDispatch: async (jobId?: string): Promise<DispatchJob & { assignedCount?: number }> => {
+    const res = await apiClient.post<{ success: boolean; data: number }>(
       '/dispatch/jobs/auto-dispatch'
     );
-    if (jobId) {
+    const assignedCount = typeof res.data?.data === 'number' ? res.data.data : 0;
+    if (jobId && assignedCount > 0) {
       try {
-        return await dispatchApi.getJobById(jobId);
+        const job = await dispatchApi.getJobById(jobId);
+        return { ...job, assignedCount };
       } catch {
         // Fallback if job is already picked up or query failed
       }
     }
-    return { id: jobId || '' } as DispatchJob;
+    return { id: jobId || '', assignedCount } as DispatchJob & { assignedCount?: number };
   },
 
   getJobById: async (jobId: string): Promise<DispatchJob> => {
@@ -110,31 +112,6 @@ export const dispatchApi = {
       body
     );
     return res.data.data;
-  },
-
-  updateCourierProjection: async (payload: {
-    courierId: string;
-    courierName: string;
-    courierPhone: string;
-    vehicleType: string;
-    isAvailable: boolean;
-    currentLatitude: number;
-    currentLongitude: number;
-    rating?: number;
-    activeDeliveries?: number;
-  }): Promise<void> => {
-    const body = {
-      courierId: payload.courierId,
-      courierName: payload.courierName,
-      courierPhone: payload.courierPhone,
-      vehicleType: payload.vehicleType,
-      isAvailable: payload.isAvailable,
-      isOnline: true,
-      currentLatitude: payload.currentLatitude,
-      currentLongitude: payload.currentLongitude,
-      activeDeliveriesCount: payload.activeDeliveries || 0,
-    };
-    await apiClient.post('/dispatch/projections/couriers/sync', body);
   },
 };
 

@@ -107,5 +107,59 @@ describe('Pricing Service and District Mapper', () => {
       const headers = new Headers(capturedHeaders);
       expect(headers.get('Authorization')).toBe('Bearer test-token-jwt');
     });
+
+    it('saveRateAdmin resolves with saved rate on 2xx response', async () => {
+      const rate = {
+        fromZoneId: 1,
+        toZoneId: 2,
+        baseFee: 450,
+        perKgFee: 75,
+        expressMultiplier: 1.5,
+        estimatedDeliveryDays: 2,
+      };
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 9, ...rate }),
+      } as Response);
+
+      const saved = await pricingService.saveRateAdmin(rate);
+      expect(saved.id).toBe(9);
+      expect(saved.baseFee).toBe(450);
+    });
+
+    it('saveRateAdmin throws meaningful error on non-2xx response instead of succeeding', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        json: async () => ({ message: 'Base fee must be positive' }),
+      } as Response);
+
+      await expect(
+        pricingService.saveRateAdmin({
+          fromZoneId: 1,
+          toZoneId: 2,
+          baseFee: -10,
+          perKgFee: 50,
+          expressMultiplier: 1.5,
+          estimatedDeliveryDays: 1,
+        }),
+      ).rejects.toThrow('Base fee must be positive');
+    });
+
+    it('saveRateAdmin rejects on network error', async () => {
+      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network down'));
+
+      await expect(
+        pricingService.saveRateAdmin({
+          fromZoneId: 1,
+          toZoneId: 2,
+          baseFee: 400,
+          perKgFee: 50,
+          expressMultiplier: 1.5,
+          estimatedDeliveryDays: 2,
+        }),
+      ).rejects.toThrow('Network down');
+    });
   });
 });
