@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, Package,
@@ -88,6 +89,7 @@ const AssignedDeliveries: React.FC = () => {
   const [chosenStatus, setChosenStatus] = useState<string>('');
   const [failureReason, setFailureReason] = useState('');
   const [statusUpdateError, setStatusUpdateError] = useState<string | null>(null);
+  const [offerError, setOfferError] = useState<string | null>(null);
 
   // Queries
   const { data, isPending, isError, isFetching, refetch } = useQuery({
@@ -110,7 +112,16 @@ const AssignedDeliveries: React.FC = () => {
   const respondOffer = useMutation({
     mutationFn: ({ id, decision, reason }: { id: string; decision: 'ACCEPT' | 'DECLINE'; reason?: string }) =>
       courierDeliveriesApi.respondToJobOffer(id, { decision, reason }),
+    onError: async (error) => {
+      const data = axios.isAxiosError(error) ? error.response?.data as { message?: unknown } | undefined : undefined;
+      setOfferError(typeof data?.message === 'string' && data.message.trim()
+        ? data.message
+        : 'Could not send your response. Please try again.');
+      // The offer may have expired or been reassigned; refresh the list either way.
+      await queryClient.invalidateQueries({ queryKey: ['courier', 'job-offers'] });
+    },
     onSuccess: async () => {
+      setOfferError(null);
       await queryClient.invalidateQueries({ queryKey: ['courier', 'job-offers'] });
       await queryClient.invalidateQueries({ queryKey: ['courier', 'assigned-deliveries'] });
     },
@@ -214,6 +225,7 @@ const AssignedDeliveries: React.FC = () => {
             </div>
           </div>
           <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {offerError && <p role="alert" className="text-danger">{offerError}</p>}
             {pendingOffers.map((offer: DispatchJobOffer) => (
               <div
                 key={offer.id}
