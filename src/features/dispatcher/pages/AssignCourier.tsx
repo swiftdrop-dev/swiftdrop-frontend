@@ -16,6 +16,7 @@ import { Modal } from '../../../components/shared/SharedComponents';
 import { useToast } from '../../../components/shared/toastContext';
 import { dispatchApi } from '../api/dispatch.api';
 import { courierApi } from '../../courier/api/courier.api';
+import { pricingService, type Zone } from '../../../services/pricing.service';
 import { dispatchCourierId, type CourierProfile } from '../../courier/types/courier.types';
 import type {
   DispatchJobSummary,
@@ -85,6 +86,7 @@ const AssignCourier: React.FC = () => {
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [selectedZone, setSelectedZone] = useState<string>('ALL');
+  const [zones, setZones] = useState<Zone[]>([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
@@ -174,21 +176,34 @@ const AssignCourier: React.FC = () => {
     loadFleet();
   }, [loadFleet]);
 
+  useEffect(() => {
+    let mounted = true;
+    pricingService.getActiveZones()
+      .then((loaded) => {
+        if (mounted && Array.isArray(loaded)) {
+          setZones(loaded);
+        }
+      })
+      .catch(() => {
+        if (mounted) setZones([]);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const canAssign = (courier: CourierCandidate): boolean => {
     const profile = fleet.find((item) => dispatchCourierId(item) === courier.courierId);
     if (!profile) return true;
     return profile.available === true;
   };
 
-  const handleOpenProximityModal = async (job: DispatchJobSummary) => {
-    setActiveJob(job);
+  const fetchCandidatesForJob = useCallback(async (jobId: string, radiusValue: string) => {
     setLoadingCandidates(true);
     setCandidateError(null);
-    setCandidates([]);
-    setDispatcherNotes('');
     try {
-      const radius = Number(maxRadiusKm);
-      const res = await dispatchApi.getCandidates(job.id, Number.isFinite(radius) && radius > 0 ? radius : undefined);
+      const radius = Number(radiusValue);
+      const res = await dispatchApi.getCandidates(jobId, Number.isFinite(radius) && radius > 0 ? radius : undefined);
       setCandidates(Array.isArray(res) ? res : []);
     } catch (error) {
       setCandidates([]);
@@ -196,7 +211,22 @@ const AssignCourier: React.FC = () => {
     } finally {
       setLoadingCandidates(false);
     }
+  }, []);
+
+  const handleOpenProximityModal = async (job: DispatchJobSummary) => {
+    setActiveJob(job);
+    setCandidates([]);
+    setDispatcherNotes('');
+    await fetchCandidatesForJob(job.id, maxRadiusKm);
   };
+
+  useEffect(() => {
+    if (!activeJob) return;
+    const timer = setTimeout(() => {
+      void fetchCandidatesForJob(activeJob.id, maxRadiusKm);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [activeJob, maxRadiusKm, fetchCandidatesForJob]);
 
   const handleManualAssign = async (courier: CourierCandidate) => {
     if (!activeJob || !canAssign(courier)) return;
@@ -221,9 +251,19 @@ const AssignCourier: React.FC = () => {
   const handleAutoDispatch = async (job: DispatchJobSummary) => {
     setAutoDispatchingId(job.id);
     try {
-      await dispatchApi.autoDispatch(job.id);
-      showToast(`Auto-dispatch completed for ${job.trackingNumber}.`, 'success');
-      if (activeJob?.id === job.id) setActiveJob(null);
+      const result = await dispatchApi.autoDispatch(job.id);
+      const rawStatus = (result as { status?: string; dispatchStatus?: string } | undefined)?.status
+        ?? (result as { dispatchStatus?: string } | undefined)?.dispatchStatus;
+      const assignedCount = typeof result?.assignedCount === 'number'
+        ? result.assignedCount
+        : (rawStatus && rawStatus !== 'PENDING_DISPATCH' ? 1 : 0);
+
+      if (assignedCount <= 0) {
+        showToast(`No available courier could be auto-assigned for ${job.trackingNumber}.`, 'warning');
+      } else {
+        showToast(`Auto-dispatch assigned ${assignedCount} job(s) including ${job.trackingNumber}.`, 'success');
+        if (activeJob?.id === job.id) setActiveJob(null);
+      }
       await loadUnassignedQueue(true);
       await loadFleet();
     } catch (error) {
@@ -232,6 +272,20 @@ const AssignCourier: React.FC = () => {
       setAutoDispatchingId(null);
     }
   };
+
+  const zoneOptions = React.useMemo(() => {
+    const byCode = new Map<string, string>();
+    for (const z of zones) {
+      if (z.code) byCode.set(z.code, z.name || z.code);
+    }
+    for (const job of jobs) {
+      const code = jobZone(job);
+      if (code && !byCode.has(code)) {
+        byCode.set(code, code);
+      }
+    }
+    return Array.from(byCode.entries()).map(([code, name]) => ({ code, name }));
+  }, [zones, jobs]);
 
   const filteredJobs = jobs.filter((job) => {
     const destination = jobDestination(job);
@@ -295,9 +349,11 @@ const AssignCourier: React.FC = () => {
             style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-card)', color: 'var(--text-primary)', fontSize: 13 }}
           >
             <option value="ALL">All Dispatch Zones</option>
-            <option value="ZONE-CMB-CENTRAL">Colombo Central (Zone A)</option>
-            <option value="ZONE-CMB-SOUTH">Colombo South (Zone B)</option>
-            <option value="ZONE-KANDY-METRO">Kandy Metro (Zone C)</option>
+            {zoneOptions.map((z) => (
+              <option key={z.code} value={z.code}>
+                {z.name}
+              </option>
+            ))}
           </select>
 
           <div className="search-input-wrapper">

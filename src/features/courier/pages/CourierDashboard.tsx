@@ -1,13 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, CheckCircle, Clock, Package, Star, Truck } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, CheckCircle, Clock, Package, Power, Star, Truck } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { EmptyState, StatCard } from '../../../components/shared/SharedComponents';
 import { courierApi } from '../api/courier.api';
 import { courierDeliveriesApi } from '../api/deliveries.api';
 
 const CourierDashboard: React.FC = () => {
+  const queryClient = useQueryClient();
+  const [availabilityFeedback, setAvailabilityFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
   const {
     data: courier,
     isPending,
@@ -17,6 +20,27 @@ const CourierDashboard: React.FC = () => {
   } = useQuery({
     queryKey: ['courier', 'me'],
     queryFn: courierApi.getCurrentProfile,
+  });
+
+  const availabilityMutation = useMutation({
+    mutationFn: (nextAvailable: boolean) => courierApi.updateAvailability(nextAvailable),
+    onMutate: () => {
+      setAvailabilityFeedback(null);
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['courier', 'me'], updated);
+      setAvailabilityFeedback({
+        type: 'success',
+        message: updated.available ? 'You are now Available for delivery offers.' : 'You are now Off duty.',
+      });
+    },
+    onError: (err: unknown) => {
+      const apiErr = err as { response?: { data?: { message?: string } }; message?: string };
+      setAvailabilityFeedback({
+        type: 'error',
+        message: apiErr?.response?.data?.message || apiErr?.message || 'Unable to update availability. Please try again.',
+      });
+    },
   });
 
   const { data: jobOffers } = useQuery({
@@ -137,10 +161,47 @@ const CourierDashboard: React.FC = () => {
                 </div>
               </div>
             </div>
-            <Link to="/courier/deliveries" className="btn btn-warning">
-              <Truck size={16} /> View Deliveries
-            </Link>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className={`btn ${courier.available ? 'btn-secondary' : 'btn-primary'}`}
+                disabled={courier.available == null || availabilityMutation.isPending}
+                onClick={() => availabilityMutation.mutate(!courier.available)}
+                aria-pressed={courier.available === true}
+              >
+                <Power size={16} />
+                {availabilityMutation.isPending
+                  ? 'Updating…'
+                  : courier.available
+                    ? 'Go Off Duty'
+                    : 'Go Available'}
+              </button>
+              <Link to="/courier/deliveries" className="btn btn-warning">
+                <Truck size={16} /> View Deliveries
+              </Link>
+            </div>
           </div>
+
+          {availabilityFeedback && (
+            <div
+              role={availabilityFeedback.type === 'error' ? 'alert' : 'status'}
+              style={{
+                marginBottom: 20,
+                padding: '12px 16px',
+                borderRadius: 10,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 14,
+                background: availabilityFeedback.type === 'error' ? 'var(--danger-bg, #fee2e2)' : 'var(--success-bg, #dcfce7)',
+                border: `1px solid ${availabilityFeedback.type === 'error' ? 'var(--danger-border, #fca5a5)' : 'var(--success-border, #86efac)'}`,
+                color: availabilityFeedback.type === 'error' ? 'var(--danger, #b91c1c)' : 'var(--success, #15803d)',
+              }}
+            >
+              {availabilityFeedback.type === 'error' ? <AlertCircle size={16} /> : <CheckCircle size={16} />}
+              <span>{availabilityFeedback.message}</span>
+            </div>
+          )}
 
           <div className="stats-grid" style={{ marginBottom: 24 }}>
             <StatCard icon={<Package size={20} />} value={courier.deliveriesToday ?? '—'} label="Deliveries Today" variant="warning" />
