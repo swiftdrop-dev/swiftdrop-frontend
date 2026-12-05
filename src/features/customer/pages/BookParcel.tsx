@@ -129,6 +129,7 @@ const BookParcel: React.FC = () => {
   const [form, setForm] = useState({
     recipientName: "",
     recipientPhone: "",
+    recipientEmail: "",
     pickupStreet: "",
     pickupCity: "Colombo",
     pickupDistrict: "Colombo",
@@ -228,6 +229,12 @@ const BookParcel: React.FC = () => {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.recipientEmail.trim())) {
+      setStep(1);
+      setError("Enter the recipient's email address. The delivery code is sent there.");
+      return;
+    }
+
     if (!estimate || estimateLoading) {
       setError("Please ensure a valid shipping fee estimate is calculated before confirming.");
       return;
@@ -251,6 +258,7 @@ const BookParcel: React.FC = () => {
       const bookingReq = {
         recipientName: form.recipientName.trim(),
         recipientPhone: form.recipientPhone,
+        recipientEmail: form.recipientEmail.trim().toLowerCase(),
         recipientAddress,
         pickupAddress,
         description: form.description.trim() || undefined,
@@ -589,6 +597,30 @@ const BookParcel: React.FC = () => {
                           />
                         </div>
                       </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="recipientEmail">
+                        Recipient Email *
+                      </label>
+                      <div className="form-input-icon">
+                        <Mail className="icon" size={16} />
+                        <input
+                          id="recipientEmail"
+                          type="email"
+                          className="form-input"
+                          placeholder="recipient@example.com"
+                          autoComplete="email"
+                          maxLength={254}
+                          value={form.recipientEmail}
+                          onChange={(event) => update("recipientEmail", event.target.value)}
+                          aria-describedby="recipientEmailHelp"
+                          required
+                        />
+                      </div>
+                      <p id="recipientEmailHelp" style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 4 }}>
+                        The delivery code is emailed here. The recipient gives it to the courier at the door.
+                      </p>
                     </div>
 
                     <div className="form-group">
@@ -1109,6 +1141,15 @@ const BookParcel: React.FC = () => {
                           }}
                         >
                           {form.recipientPhone}
+                        </p>
+
+                        <p
+                          style={{
+                            color: "var(--text-muted)",
+                            marginTop: 4,
+                          }}
+                        >
+                          {form.recipientEmail}
                         </p>
                       </div>
                     </div>

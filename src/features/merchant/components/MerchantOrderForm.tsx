@@ -21,7 +21,7 @@ export function MerchantOrderForm({
       resolver: zodResolver(orderSchema),
       defaultValues: {
         merchantOrderRef: "",
-        recipient: { name: "", phone: "" },
+        recipient: { name: "", phone: "", email: "" },
         pickupAddress: {
           street: profile?.pickupStreet ?? "",
           city: profile?.pickupCity ?? "",
@@ -75,6 +75,7 @@ export function MerchantOrderForm({
           {field("merchantOrderRef", "Merchant order reference")}
           {field("recipient.name", "Recipient name")}
           {field("recipient.phone", "Recipient phone", "tel")}
+          {field("recipient.email", "Recipient email (delivery code is sent here)", "email")}
         </div>
         {(["pickupAddress", "deliveryAddress"] as const).map((group) => (
           <section

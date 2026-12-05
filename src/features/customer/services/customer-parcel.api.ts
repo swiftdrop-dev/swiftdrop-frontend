@@ -3,6 +3,8 @@ import { apiClient } from '../../../lib/api-client';
 export interface CreateParcelBookingRequest {
   recipientName: string;
   recipientPhone: string;
+  /** Required for new bookings: the delivery code is emailed here. */
+  recipientEmail: string;
   recipientAddress: string;
   pickupAddress: string;
   description?: string;

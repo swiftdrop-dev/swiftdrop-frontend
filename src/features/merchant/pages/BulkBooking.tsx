@@ -10,6 +10,7 @@ interface BulkRow {
   id: string;
   recipientName: string;
   recipientPhone: string;
+  recipientEmail: string;
   deliveryAddress: string;
   district: string;
   description: string;
@@ -21,7 +22,7 @@ interface BulkRow {
 const DISTRICTS = ['Colombo','Gampaha','Kalutara','Kandy','Galle','Matara','Jaffna','Kurunegala'];
 
 const emptyRow = (): BulkRow => ({
-  id: randomUUID(), recipientName: '', recipientPhone: '',
+  id: randomUUID(), recipientName: '', recipientPhone: '', recipientEmail: '',
   deliveryAddress: '', district: 'Colombo', description: '',
   weight: 1, size: 'sm', paymentMethod: 'cod',
 });
@@ -41,6 +42,10 @@ const BulkBooking: React.FC = () => {
   const handleSubmit = async () => {
     const valid = rows.every(r => r.recipientName && r.recipientPhone && r.deliveryAddress);
     if (!valid) { showToast('Please fill all required fields.', 'error'); return; }
+    // The delivery code is emailed to each recipient, so every row needs a valid email.
+    if (!rows.every(r => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.recipientEmail.trim()))) {
+      showToast('Enter a valid recipient email on every row. The delivery code is sent there.', 'error'); return;
+    }
     setSubmitting(true);
 
     const ordersToCreate = rows.map((row, idx) => ({
@@ -48,6 +53,7 @@ const BulkBooking: React.FC = () => {
       recipient: {
         name: row.recipientName,
         phone: row.recipientPhone,
+        email: row.recipientEmail.trim().toLowerCase(),
       },
       pickupAddress: {
         street: 'Main Warehouse',
@@ -125,6 +131,7 @@ const BulkBooking: React.FC = () => {
                 <th style={{ width: 32 }}>#</th>
                 <th>Recipient Name *</th>
                 <th>Phone *</th>
+                <th>Recipient Email *</th>
                 <th>Delivery Address *</th>
                 <th>District</th>
                 <th>Item Description</th>
@@ -145,6 +152,10 @@ const BulkBooking: React.FC = () => {
                   <td>
                     <input className="form-input" style={{ minWidth: 120 }} placeholder="077-XXXXXXX"
                       value={row.recipientPhone} onChange={e => updateRow(row.id, 'recipientPhone', e.target.value)} />
+                  </td>
+                  <td>
+                    <input className="form-input" type="email" style={{ minWidth: 180 }} placeholder="amal@example.com" aria-label={`Recipient email, row ${idx + 1}`}
+                      value={row.recipientEmail} onChange={e => updateRow(row.id, 'recipientEmail', e.target.value)} />
                   </td>
                   <td>
                     <input className="form-input" style={{ minWidth: 180 }} placeholder="12 Main Street"

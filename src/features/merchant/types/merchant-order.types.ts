@@ -18,7 +18,7 @@ export interface OrderAddress {
 }
 export interface MerchantOrderCreate {
   merchantOrderRef: string;
-  recipient: { name: string; phone: string };
+  recipient: { name: string; phone: string; email: string };
   pickupAddress: OrderAddress;
   deliveryAddress: OrderAddress;
   description: string;

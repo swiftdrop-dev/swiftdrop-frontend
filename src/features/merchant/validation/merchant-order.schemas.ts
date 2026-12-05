@@ -14,6 +14,13 @@ export const orderSchema = z.object({
     phone: z
       .string()
       .regex(/^[+0-9() .-]{7,32}$/, "Enter a valid phone number."),
+    // Required: the delivery code is emailed to the recipient.
+    email: z
+      .string()
+      .trim()
+      .min(1, "Recipient email is required: the delivery code is sent there.")
+      .max(254)
+      .email("Enter a valid email address."),
   }),
   pickupAddress: address,
   deliveryAddress: address,

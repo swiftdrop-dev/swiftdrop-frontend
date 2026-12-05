@@ -37,3 +37,23 @@ it("rejects invalid onboarding and unsupported key scopes", () => {
   ).toBe(false);
   expect(orderSchema.safeParse({ weightKg: -1 }).success).toBe(false);
 });
+it("requires a valid recipient email, where the delivery code is sent", () => {
+  const base = {
+    merchantOrderRef: "R-1",
+    recipient: { name: "Nimal", phone: "0771234567", email: "" },
+    pickupAddress: { street: "1 Main St", city: "Colombo", district: "Colombo" },
+    deliveryAddress: { street: "2 Hill Rd", city: "Kandy", district: "Kandy" },
+    description: "Shoes",
+    weightKg: 1,
+  };
+  const missing = orderSchema.safeParse(base);
+  expect(missing.success).toBe(false);
+  expect(JSON.stringify(missing.error?.issues)).toContain("Recipient email is required");
+  expect(orderSchema.safeParse({ ...base, recipient: { ...base.recipient, email: "nope" } }).success).toBe(false);
+  const ok = orderSchema.safeParse({ ...base, recipient: { ...base.recipient, email: "nimal@example.test" } });
+  expect(JSON.stringify(ok.success ? [] : ok.error.issues)).not.toContain("email");
+});
+it("shows the recipient email field", () => {
+  render(<MerchantOrderForm disabled={false} locked={false} pending={false} onSubmit={vi.fn()} />);
+  expect(screen.getByLabelText(/Recipient email/)).toHaveAttribute("type", "email");
+});
