@@ -9,6 +9,7 @@ import type {
   MerchantBankAccount,
   UploadDocumentPayload,
   MerchantDocument,
+  DocumentType,
   GenerateApiKeyPayload,
   ApiKeyCreatedResponse,
   MerchantApiCredential,
@@ -162,6 +163,20 @@ export const merchantApi = {
       documentName: data.documentName || data.fileName,
       createdAt: data.createdAt || data.uploadedAt,
     };
+  },
+
+  /** Uploads a KYC document file (PDF, JPEG or PNG, at most 5 MB); merchant-service stores it. */
+  uploadDocumentFile: async (merchantId: string, documentType: DocumentType, file: File): Promise<MerchantDocument> => {
+    const form = new FormData();
+    form.append('documentType', documentType);
+    form.append('file', file);
+    const res = await apiClient.post<{ success: boolean; data: any }>(
+      `/merchants/onboarding/${merchantId}/documents/file`,
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
+    const data = res.data.data;
+    return { ...data, documentName: data.fileName, createdAt: data.uploadedAt };
   },
 
   submitForReview: async (merchantId: string): Promise<MerchantProfile> => {

@@ -30,7 +30,7 @@ export function MerchantApprovalBanner({
             ? "Your application is awaiting review. New credentials and orders are unavailable."
             : isDraft
               ? "Your business profile is saved as a draft. Complete verification details or ask an admin to review."
-              : "Your application was rejected. Contact the team for clarification; resubmission is not supported yet."}
+              : "Your application was rejected. Fix what the review asks for below, then submit it again."}
       </p>
       {profile.reviewReason && <p>Review reason: {profile.reviewReason}</p>}
     </section>
