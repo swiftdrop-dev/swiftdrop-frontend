@@ -48,8 +48,9 @@ export interface DispatchJobOffer {
   createdAt: string;
 }
 
+/** Body of POST /dispatch/courier/jobs/{id}/decision (dispatch-service CourierOfferDecisionRequest). */
 export interface CourierDecisionRequest {
-  decision: 'ACCEPT' | 'DECLINE';
+  accept: boolean;
   reason?: string;
 }
 

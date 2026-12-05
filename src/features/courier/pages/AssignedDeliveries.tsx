@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import axios from 'axios';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle, ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, Package,
@@ -21,6 +22,15 @@ const KNOWN_STATUSES: ParcelStatus[] = [
   'pending', 'assigned', 'picked_up', 'in_transit', 'out_for_delivery',
   'delivered', 'failed', 'cancelled', 'returned',
 ];
+
+/** The server's reason when an offer decision fails (e.g. the offer expired), never a silent failure. */
+const offerErrorMessage = (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    const message = (error.response?.data as { message?: unknown } | undefined)?.message;
+    if (typeof message === 'string' && message.trim()) return `Could not record your decision: ${message}`;
+  }
+  return 'Could not record your decision. Please try again.';
+};
 
 const formatStatus = (status: string) => status.replaceAll('_', ' ').replace(/\b\w/g, character => character.toUpperCase());
 const formatDate = (value: string | null | undefined) => {
@@ -109,7 +119,7 @@ const AssignedDeliveries: React.FC = () => {
   // Mutations
   const respondOffer = useMutation({
     mutationFn: ({ id, decision, reason }: { id: string; decision: 'ACCEPT' | 'DECLINE'; reason?: string }) =>
-      courierDeliveriesApi.respondToJobOffer(id, { decision, reason }),
+      courierDeliveriesApi.respondToJobOffer(id, { accept: decision === 'ACCEPT', reason }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['courier', 'job-offers'] });
       await queryClient.invalidateQueries({ queryKey: ['courier', 'assigned-deliveries'] });
@@ -214,6 +224,11 @@ const AssignedDeliveries: React.FC = () => {
             </div>
           </div>
           <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {respondOffer.isError && (
+              <p role="alert" className="text-danger" style={{ marginBottom: 12 }}>
+                {offerErrorMessage(respondOffer.error)}
+              </p>
+            )}
             {pendingOffers.map((offer: DispatchJobOffer) => (
               <div
                 key={offer.id}
