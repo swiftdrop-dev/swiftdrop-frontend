@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { StatusBadge } from "../../../components/shared/SharedComponents";
-import type { ParcelStatus } from "../../../types/global.types";
+import { toParcelStatus } from "../../../utils/parcel-status";
 import type { MerchantOrder } from "../types/merchant-order.types";
 export function MerchantOrderTable({ orders }: { orders: MerchantOrder[] }) {
   const [params] = useSearchParams();
@@ -29,9 +29,11 @@ export function MerchantOrderTable({ orders }: { orders: MerchantOrder[] }) {
               </td>
               <td>{order.details.recipient.name}</td>
               <td>
-                <StatusBadge
-                  status={order.status.toLowerCase() as ParcelStatus}
-                />
+                {(() => {
+                  // Orders booked before D22 were stored as CREATED; an unknown name is shown as it is, never blank.
+                  const status = toParcelStatus(order.status);
+                  return status ? <StatusBadge status={status} /> : <span className="badge">{order.status}</span>;
+                })()}
               </td>
               <td>
                 {order.currency}{" "}
