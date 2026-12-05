@@ -6,13 +6,6 @@ import React from 'react';
 import type { ParcelStatus } from '../../types/global.types';
 import { Circle, Inbox } from 'lucide-react';
 
-function formatTimelineTime(timestamp: string | undefined): string {
-  const date = timestamp ? new Date(timestamp) : null;
-  return date && !Number.isNaN(date.getTime())
-    ? date.toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' })
-    : 'Time not recorded';
-}
-
 export const StatusBadge: React.FC<{ status: ParcelStatus }> = ({ status }) => {
   const labels: Record<ParcelStatus, string> = {
     pending: 'Pending',
@@ -46,80 +39,8 @@ export const StatusBadge: React.FC<{ status: ParcelStatus }> = ({ status }) => {
   );
 };
 
-// ─────────────────────────────────────────────────────────────
-// STATUS TIMELINE
-// ─────────────────────────────────────────────────────────────
-import type { StatusEvent } from '../../types/global.types';
-import { CheckCircle, Clock, Loader } from 'lucide-react';
-
-const ALL_STATUSES: ParcelStatus[] = [
-  'pending', 'assigned', 'picked_up', 'in_transit', 'delivered',
-];
-
-function getStatusIndex(s: ParcelStatus): number {
-  return ALL_STATUSES.indexOf(s);
-}
-
-export const StatusTimeline: React.FC<{
-  history: StatusEvent[];
-  currentStatus: ParcelStatus;
-}> = ({ history, currentStatus }) => {
-  const currentIdx = getStatusIndex(currentStatus);
-
-  return (
-    <ul className="timeline" style={{ padding: '8px 0' }}>
-      {ALL_STATUSES.map((s, idx) => {
-        const event = history.find(h => h.status === s);
-        const isDone = idx < currentIdx || currentStatus === 'delivered' && s === 'delivered';
-        const isActive = s === currentStatus && currentStatus !== 'delivered';
-        const isFail = currentStatus === 'cancelled' || currentStatus === 'failed';
-
-        let iconClass = 'todo';
-        if (isDone || (s === currentStatus && currentStatus === 'delivered')) iconClass = 'done';
-        else if (isActive) iconClass = 'active';
-
-        const labels: Record<ParcelStatus, string> = {
-          pending: 'Booking Confirmed',
-          assigned: 'Courier Assigned',
-          picked_up: 'Package Picked Up',
-          in_transit: 'In Transit',
-          out_for_delivery: 'Out for Delivery',
-          delivered: 'Delivered',
-          failed: 'Delivery Failed',
-          cancelled: 'Cancelled',
-          returned: 'Returned',
-        };
-
-        return (
-          <li key={s} className="timeline-item">
-            {idx < ALL_STATUSES.length - 1 && !isFail && (
-              <span
-                className={`timeline-line ${iconClass === 'done' ? 'done' : ''}`}
-              />
-            )}
-            <div className={`timeline-icon ${iconClass}`}>
-              {iconClass === 'done' ? <CheckCircle size={14} /> :
-               iconClass === 'active' ? <Loader size={14} className="animate-spin" /> :
-               <Clock size={14} />}
-            </div>
-            <div className="timeline-content">
-              <p className="timeline-title">{labels[s]}</p>
-              {event ? (
-                <p className="timeline-meta">
-                  {formatTimelineTime(event.timestamp)}
-                  {event.note && ` — ${event.note}`}
-                  {event.location && ` · ${event.location}`}
-                </p>
-              ) : (
-                <p className="timeline-meta">Not yet reached</p>
-              )}
-            </div>
-          </li>
-        );
-      })}
-    </ul>
-  );
-};
+// The status timeline lives in StatusTimeline.tsx; re-exported for existing imports.
+export { StatusTimeline } from './StatusTimeline';
 
 // ─────────────────────────────────────────────────────────────
 // STAT CARD

@@ -1750,6 +1750,12 @@ input[type="radio"] {
   animation: pulse-glow 2s infinite;
 }
 
+.timeline-icon.failed {
+  background: var(--danger-bg, #fee2e2);
+  border: 2px solid var(--danger, #dc2626);
+  color: var(--danger, #dc2626);
+}
+
 .timeline-icon.todo {
   background: var(--bg-overlay);
   color: var(--text-muted);

@@ -24,6 +24,7 @@ import type { Parcel, ParcelStatus, ParcelSize, Address, StatusEvent } from "../
 import { trackingApi } from "../../tracking/api/tracking.api";
 import { useLiveTracking } from "../../tracking/hooks/useLiveTracking";
 import "../customer.css";
+import { toParcelStatus, toStatusEvents } from "../../../utils/parcel-status";
 
 const CourierLiveMap = lazy(() => import("../../tracking/components/CourierLiveMap"));
 
@@ -50,19 +51,8 @@ function parseAddress(addrStr?: string): Address {
   };
 }
 
-function mapStatus(backendStatus: string): ParcelStatus {
-  const s = backendStatus.toLowerCase();
-  if (s === "created") return "pending";
-  if (s === "assigned") return "assigned";
-  if (s === "picked_up" || s === "pickedup") return "picked_up";
-  if (s === "in_transit") return "in_transit";
-  if (s === "out_for_delivery") return "out_for_delivery";
-  if (s === "delivered") return "delivered";
-  if (s === "failed") return "failed";
-  if (s === "cancelled") return "cancelled";
-  if (s === "returned") return "returned";
-  return "pending";
-}
+/** Parcel-service statuses are all known names; 'pending' only covers a contract break, shown as not started. */
+const mapStatus = (backendStatus: string): ParcelStatus => toParcelStatus(backendStatus) ?? "pending";
 
 function mapResponseToParcel(item: ParcelBookingResponse): Parcel {
   const status = mapStatus(item.status);
@@ -142,16 +132,11 @@ const CustomerDashboard: React.FC = () => {
       }
       if (!isCurrent()) return;
 
-      const events = (data.timeline ?? []).map((event) => ({
-        status: mapStatus(event.status),
-        timestamp: event.timestamp,
-        note: event.description || event.title,
-        location: event.location || undefined,
-      }));
+      const events = toStatusEvents(data.timeline);
       setTrackingEvents(events);
 
-      if (data.status) {
-        const status = mapStatus(data.status);
+      const status = toParcelStatus(data.status);
+      if (status) {
         setMyParcels((current) => current.map((parcel) =>
           parcel.trackingNumber === trackingNumber ? { ...parcel, status } : parcel,
         ));
