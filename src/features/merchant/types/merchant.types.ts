@@ -25,7 +25,8 @@ export type DocumentType =
   | 'DIRECTOR_NIC_PASSPORT'
   | 'BANK_PASSBOOK'
   | 'UTILITY_BILL';
-export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+// Mirrors merchant-service VerificationStatus.
+export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type SettlementCycle = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
 
 export interface MerchantContact {

@@ -1,12 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import axios from "axios";
 import { useMerchantProfile } from "../hooks/useMerchantProfile";
 import { useMerchantIntegration } from "../integration/merchant-integration";
 import { MerchantApprovalBanner } from "../components/MerchantApprovalBanner";
 import { MerchantRequestState } from "../components/MerchantRequestState";
 import { merchantApi } from "../api/merchant.api";
+import { serverMessage as onboardingError } from "../services/server-message";
 import { LocationPicker } from "../../../components/location/LocationPicker";
 import { SRI_LANKA_DISTRICTS, type GeoPoint } from "../../../lib/geo";
 import type {
@@ -45,28 +45,6 @@ const SETTLEMENT_CYCLES: [SettlementCycle, string][] = [
 
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const DOCUMENT_MIME_TYPES = ["application/pdf", "image/jpeg", "image/png"];
-
-/** The server's own explanation (merchant-service answers with fixed messages and per-field errors). */
-function onboardingError(error: unknown): string {
-  if (axios.isAxiosError(error)) {
-    const body = error.response?.data as
-      | { message?: unknown; data?: unknown }
-      | undefined;
-    const fields =
-      body?.data && typeof body.data === "object"
-        ? Object.values(body.data as Record<string, unknown>).filter(
-            (v): v is string => typeof v === "string",
-          )
-        : [];
-    if (fields.length) return fields.join(" ");
-    if (typeof body?.message === "string" && body.message.trim())
-      return body.message;
-    if (!error.response)
-      return "The server could not be reached. Check your connection and try again.";
-    return `The request failed (${error.response.status}). Please try again.`;
-  }
-  return error instanceof Error ? error.message : "The request failed. Please try again.";
-}
 
 function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
