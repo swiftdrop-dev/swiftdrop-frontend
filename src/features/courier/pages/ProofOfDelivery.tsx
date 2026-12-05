@@ -7,6 +7,7 @@ import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { EmptyState } from '../../../components/shared/SharedComponents';
 import { courierDeliveriesApi } from '../api/deliveries.api';
 import { proofOfDeliveryApi } from '../api/proof-of-delivery.api';
+import { canProve } from '../utils/proof-status';
 import type { DeliveryCompletionResponse, DeliveryPhotoProofResponse, OtpChallengeReceipt } from '../types/proof-of-delivery.types';
 import './ProofOfDelivery.css';
 
@@ -94,7 +95,7 @@ const ProofOfDelivery: React.FC = () => {
   };
 
   const handleRequestOtp = async () => {
-    if (!delivery || delivery.status !== 'in_transit') return;
+    if (!delivery || !canProve(delivery.status)) return;
     setErrorMessage(null);
     setInfoMessage(null);
     try {
@@ -177,7 +178,7 @@ const ProofOfDelivery: React.FC = () => {
   };
 
   const handleUploadPhoto = async () => {
-    if (!delivery || delivery.status !== 'in_transit' || !photo) return;
+    if (!delivery || !canProve(delivery.status) || !photo) return;
     setErrorMessage(null);
     setInfoMessage(null);
     try {
@@ -270,8 +271,8 @@ const ProofOfDelivery: React.FC = () => {
                 <div><span>Parcel</span><strong>{delivery.parcelId}</strong></div>
                 <div><span>Recipient</span><strong>{delivery.recipientName}</strong></div>
                 <div><span>Delivery address</span><strong>{delivery.deliveryAddress}</strong></div>
-                <div><span>Status</span><strong className={delivery.status === 'in_transit' ? 'pod-status-ready' : 'pod-status-waiting'}>{delivery.status.replaceAll('_', ' ')}</strong></div>
-                {delivery.status !== 'in_transit' && <p className="pod-inline-note">OTP, photo upload and completion are available when the parcel is in transit.</p>}
+                <div><span>Status</span><strong className={canProve(delivery.status) ? 'pod-status-ready' : 'pod-status-waiting'}>{delivery.status.replaceAll('_', ' ')}</strong></div>
+                {!canProve(delivery.status) && <p className="pod-inline-note">OTP, photo upload and completion are available when the parcel is in transit or out for delivery.</p>}
               </div>}
             </div>
           </section>
@@ -280,7 +281,7 @@ const ProofOfDelivery: React.FC = () => {
             <section className="card">
               <div className="card-header"><span className="card-title">1. Recipient verification</span>{verifiedChallengeId && <CheckCircle size={18} color="var(--success)" />}</div>
               <div className="card-body pod-step-body">
-                <button className="btn btn-secondary" type="button" onClick={() => void handleRequestOtp()} disabled={!delivery || delivery.status !== 'in_transit' || requestOtp.isPending || anyRequestPending}>
+                <button className="btn btn-secondary" type="button" onClick={() => void handleRequestOtp()} disabled={!delivery || !canProve(delivery.status) || requestOtp.isPending || anyRequestPending}>
                   {requestOtp.isPending ? <><LoaderCircle className="pod-spin" size={16} /> Requesting…</> : <><RefreshCw size={16} /> {challenge ? 'Resend OTP' : 'Request OTP'}</>}
                 </button>
                 {challenge && <p className="pod-help">Challenge expires {new Date(challenge.expiresAt).toLocaleString('en-LK', { dateStyle: 'short', timeStyle: 'short' })}. Resend is controlled by the server cooldown.</p>}
@@ -303,9 +304,9 @@ const ProofOfDelivery: React.FC = () => {
                   <span>{photo ? photo.name : 'Choose or capture a photo'}</span>
                   <small>JPEG or PNG · up to 5 MiB</small>
                 </label>
-                <input id="pod-photo" className="pod-file-input" type="file" accept="image/jpeg,image/png" capture="environment" onChange={event => { handlePhotoSelection(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={!delivery || delivery.status !== 'in_transit' || anyRequestPending || !!photoProof} />
+                <input id="pod-photo" className="pod-file-input" type="file" accept="image/jpeg,image/png" capture="environment" onChange={event => { handlePhotoSelection(event.target.files?.[0]); event.currentTarget.value = ''; }} disabled={!delivery || !canProve(delivery.status) || anyRequestPending || !!photoProof} />
                 {photo && !photoProof && <button className="btn btn-secondary" type="button" onClick={() => { setPhoto(null); setPhotoProof(null); }} disabled={anyRequestPending}>Remove photo</button>}
-                <button className="btn btn-primary" type="button" onClick={() => void handleUploadPhoto()} disabled={!delivery || delivery.status !== 'in_transit' || !photo || !!photoProof || anyRequestPending}>
+                <button className="btn btn-primary" type="button" onClick={() => void handleUploadPhoto()} disabled={!delivery || !canProve(delivery.status) || !photo || !!photoProof || anyRequestPending}>
                   {uploadPhoto.isPending ? <><LoaderCircle className="pod-spin" size={16} /> Uploading…</> : <><Upload size={16} /> Upload proof photo</>}
                 </button>
                 {photoProof && <p className="pod-success-note">Photo proof accepted · {photoProof.format.toUpperCase()} · {(photoProof.byteSize / 1024).toFixed(0)} KiB</p>}
