@@ -119,7 +119,8 @@ export const merchantApi = {
       streetAddress: payload.streetAddress || payload.addressLine1 || '',
       city: payload.city,
       district: payload.district,
-      postalCode: payload.postalCode || '10000',
+      // Optional: an address without one is sent without one, never with a made-up code (D36).
+      postalCode: payload.postalCode?.trim() || undefined,
       latitude: payload.latitude,
       longitude: payload.longitude,
       contactPhone: payload.contactPhone,
