@@ -557,7 +557,7 @@ const AssignCourier: React.FC = () => {
                   {typeof activeJob.pickupLatitude === 'number' && typeof activeJob.pickupLongitude === 'number' ? (
                     <p style={{ fontSize: 12 }}>GPS: {activeJob.pickupLatitude.toFixed(4)}, {activeJob.pickupLongitude.toFixed(4)}</p>
                   ) : (
-                    <p style={{ fontSize: 12 }}>Location unavailable</p>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--warning)' }}>Pickup location unknown (no map pin)</p>
                   )}
                 </div>
                 <div>
@@ -613,6 +613,12 @@ const AssignCourier: React.FC = () => {
                 />
               </label>
             </div>
+
+            <p role="note" style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
+              {typeof activeJob.pickupLatitude === 'number' && typeof activeJob.pickupLongitude === 'number'
+                ? 'Couriers within the radius of the pickup pin, nearest first.'
+                : `Pickup location unknown: only couriers currently inside dispatch zone ${jobZone(activeJob) || '(none)'} are listed, without a distance. If no zone is configured, nobody can be matched: ask the sender for the pickup location.`}
+            </p>
 
             {loadingCandidates ? (
               <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)' }}>
@@ -678,9 +684,15 @@ const AssignCourier: React.FC = () => {
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                         <div style={{ textAlign: 'right' }}>
-                          <p style={{ fontWeight: 700, fontSize: 14, color: 'var(--primary-light)' }}>
-                            {courier.distanceKm} km
-                          </p>
+                          {typeof courier.distanceKm === 'number' ? (
+                            <p style={{ fontWeight: 700, fontSize: 14, color: 'var(--primary-light)' }}>
+                              {courier.distanceKm} km
+                            </p>
+                          ) : (
+                            <p style={{ fontWeight: 700, fontSize: 12, color: 'var(--warning)', maxWidth: 180 }}>
+                              {courier.locationNote ?? 'pickup location unknown'}
+                            </p>
+                          )}
                         </div>
                         <button
                           className="btn btn-primary btn-sm"

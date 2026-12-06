@@ -295,7 +295,8 @@ describe('AssignCourier fleet', () => {
 
     expect(await screen.findByText('Fee unavailable')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Proximity Match/ }));
-    expect(await screen.findAllByText('Location unavailable')).toHaveLength(2);
+    expect(await screen.findAllByText('Location unavailable')).toHaveLength(1); // destination
+    expect(screen.getByText('Pickup location unknown (no map pin)')).toBeInTheDocument(); // D13
     expect(screen.queryByText(/GPS:/)).not.toBeInTheDocument();
   });
 
@@ -314,5 +315,22 @@ describe('AssignCourier fleet', () => {
     await waitFor(() => {
       expect(dispatchApi.getUnassignedQueue).toHaveBeenCalledWith(undefined, 1, 20);
     });
+  });
+  it('labels a job without a pickup pin and its zone-matched couriers (D13)', async () => {
+    const user = userEvent.setup();
+    const unpinned = { ...pendingJob, pickupLatitude: undefined, pickupLongitude: undefined } as unknown as DispatchJobSummary;
+    vi.mocked(dispatchApi.getUnassignedQueue).mockResolvedValue(page([unpinned]));
+    vi.mocked(courierApi.getAllCouriers).mockResolvedValue([availableCourier]);
+    vi.mocked(dispatchApi.getCandidates).mockResolvedValue([{
+      ...candidate(availableCourier), distanceKm: null, matchScore: null,
+      locationNote: 'pickup location unknown: courier is inside zone ZONE-CMB-CENTRAL',
+    }]);
+
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /Proximity Match/ }));
+    expect(await screen.findByText('Pickup location unknown (no map pin)')).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('only couriers currently inside dispatch zone ZONE-CMB-CENTRAL are listed');
+    expect(await screen.findByText('pickup location unknown: courier is inside zone ZONE-CMB-CENTRAL')).toBeInTheDocument();
+    expect(screen.queryByText(/null km/)).not.toBeInTheDocument();
   });
 });
