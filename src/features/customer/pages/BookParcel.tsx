@@ -20,7 +20,9 @@ import {
 import DashboardLayout from "../../../components/layout/DashboardLayout";
 import { useToast } from "../../../components/shared/toastContext";
 import { useAuth } from "../../auth/context/useAuth";
-import { customerParcelApi } from "../services/customer-parcel.api";
+import { customerParcelApi, withLocations } from "../services/customer-parcel.api";
+import { LocationPicker } from "../../../components/location/LocationPicker";
+import type { GeoPoint } from "../../../lib/geo";
 import {
   pricingService,
   mapDistrictToZoneCode,
@@ -125,6 +127,8 @@ const BookParcel: React.FC = () => {
   const [error, setError] = useState("");
 
   const submittingRef = useRef(false);
+  // D13: optional pickup pin; without it dispatch can only match couriers by zone.
+  const [pickupPin, setPickupPin] = useState<GeoPoint | null>(null);
 
   const [form, setForm] = useState({
     recipientName: "",
@@ -272,7 +276,7 @@ const BookParcel: React.FC = () => {
         deliveryType: form.deliverySpeed,
       };
 
-      const booked = await customerParcelApi.bookParcel(bookingReq);
+      const booked = await customerParcelApi.bookParcel(withLocations(bookingReq, { pickup: pickupPin }));
 
       showToast(
         `Parcel booked successfully! Tracking: ${booked.trackingNumber}`,
@@ -504,6 +508,19 @@ const BookParcel: React.FC = () => {
                       </div>
                     </div>
                   </div>
+                </div>
+
+                <div style={{ marginTop: -8 }}>
+                  <LocationPicker
+                    id="pickupPin"
+                    label="Pickup location on the map (optional)"
+                    value={pickupPin}
+                    onChange={setPickupPin}
+                  />
+                  <p style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
+                    Pinning the pickup lets us offer it to the nearest courier right away. Without a pin, a dispatcher
+                    assigns it from couriers in your area.
+                  </p>
                 </div>
 
                 <div
@@ -1099,6 +1116,11 @@ const BookParcel: React.FC = () => {
                           style={{ color: "var(--text-secondary)" }}
                         >
                           {form.pickupCity}, {form.pickupDistrict}
+                        </p>
+                        <p style={{ color: "var(--text-secondary)", fontSize: 12 }}>
+                          {pickupPin
+                            ? `Pinned at ${pickupPin.latitude.toFixed(5)}, ${pickupPin.longitude.toFixed(5)}`
+                            : "No map pin: matched to couriers by area"}
                         </p>
                       </div>
 

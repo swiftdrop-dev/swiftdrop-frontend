@@ -1,3 +1,4 @@
+import type { GeoPoint } from '../../../lib/geo';
 import { apiClient } from '../../../lib/api-client';
 
 export interface CreateParcelBookingRequest {
@@ -18,6 +19,28 @@ export interface CreateParcelBookingRequest {
   fromZoneCode?: string;
   toZoneCode?: string;
   deliveryType?: string;
+  /** D13: map pins, sent only when set (each as a full pair). */
+  pickupLatitude?: number;
+  pickupLongitude?: number;
+  deliveryLatitude?: number;
+  deliveryLongitude?: number;
+}
+
+/** Adds the pins that were set; a missing pin sends nothing, never a default point. */
+export function withLocations(
+  request: CreateParcelBookingRequest,
+  pins: { pickup?: GeoPoint | null; delivery?: GeoPoint | null },
+): CreateParcelBookingRequest {
+  const out = { ...request };
+  if (pins.pickup) {
+    out.pickupLatitude = pins.pickup.latitude;
+    out.pickupLongitude = pins.pickup.longitude;
+  }
+  if (pins.delivery) {
+    out.deliveryLatitude = pins.delivery.latitude;
+    out.deliveryLongitude = pins.delivery.longitude;
+  }
+  return out;
 }
 
 export interface ParcelBookingResponse {

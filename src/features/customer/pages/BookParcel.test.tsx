@@ -35,3 +35,12 @@ describe('BookParcel recipient email', () => {
     expect(email.form?.checkValidity()).toBe(false); // other required step-1 fields are still empty
   });
 });
+
+describe('BookParcel pickup pin (D13)', () => {
+  it('offers an optional pickup pin with "Use my location"', () => {
+    renderPage();
+    expect(screen.getByText(/Pickup location on the map \(optional\)/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Use my location/ })).toBeInTheDocument();
+    expect(screen.getByText(/Without a pin, a dispatcher assigns it/)).toBeInTheDocument();
+  });
+});
