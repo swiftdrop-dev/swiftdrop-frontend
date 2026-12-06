@@ -178,12 +178,25 @@ describe('AssignCourier fleet', () => {
     renderPage();
     await user.selectOptions(await screen.findByLabelText('Dispatch zone'), 'ZONE-CMB-CENTRAL');
     await waitFor(() => {
-      expect(dispatchApi.getUnassignedQueue).toHaveBeenCalledWith('ZONE-CMB-CENTRAL', 0, 20);
+      expect(dispatchApi.getUnassignedQueue).toHaveBeenCalledWith('ZONE-CMB-CENTRAL', 0, 20, '');
     });
     await user.click(await screen.findByRole('button', { name: /Proximity Match/ }));
     await waitFor(() => {
       expect(dispatchApi.getCandidates).toHaveBeenCalledWith(pendingJob.id, 15);
     });
+  });
+
+  it('searches every waiting job on the server, not only the loaded page (D27)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(dispatchApi.getUnassignedQueue).mockResolvedValue(page([pendingJob]));
+    renderPage();
+    await screen.findByRole('button', { name: /Proximity Match/ });
+    const older = { ...pendingJob, id: 'job-old', trackingNumber: 'SWF-OLDEST-1' };
+    vi.mocked(dispatchApi.getUnassignedQueue).mockResolvedValue(page([older]));
+    await user.type(screen.getByLabelText('Search unassigned jobs'), ' swf-oldest ');
+    expect(await screen.findByText('SWF-OLDEST-1')).toBeInTheDocument();
+    expect(dispatchApi.getUnassignedQueue).toHaveBeenLastCalledWith(undefined, 0, 20, 'swf-oldest');
+    expect(screen.queryByText(pendingJob.trackingNumber)).not.toBeInTheDocument();
   });
 
   it('shows an empty fleet when the courier directory has no profiles', async () => {
@@ -313,7 +326,7 @@ describe('AssignCourier fleet', () => {
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Next' }));
     await waitFor(() => {
-      expect(dispatchApi.getUnassignedQueue).toHaveBeenCalledWith(undefined, 1, 20);
+      expect(dispatchApi.getUnassignedQueue).toHaveBeenCalledWith(undefined, 1, 20, '');
     });
   });
   it('labels a job without a pickup pin and its zone-matched couriers (D13)', async () => {
