@@ -10,6 +10,7 @@ import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { EmptyState, Modal, StatusBadge } from '../../../components/shared/SharedComponents';
 import type { ParcelStatus } from '../../../types/global.types';
 import { courierDeliveriesApi } from '../api/deliveries.api';
+import { courierApi } from '../api/courier.api';
 import type { AssignedDelivery, DispatchJobOffer } from '../types/delivery.types';
 import { useCourierLocationSharing } from '../hooks/useCourierLocationSharing';
 import { LocationSharingBanner } from '../components/LocationSharingBanner';
@@ -146,7 +147,10 @@ const AssignedDeliveries: React.FC = () => {
   }, [deliveries, search, statusFilter]);
 
   const carryingParcels = deliveries.some(delivery => LOCATION_SHARING_STATUSES.has(delivery.status));
-  const locationSharing = useCourierLocationSharing(carryingParcels);
+  // D13: an on-duty courier also shares with dispatch (only), so nearby parcels can be offered to them.
+  const { data: profile } = useQuery({ queryKey: ['courier', 'me'], queryFn: courierApi.getCurrentProfile, staleTime: 60_000 });
+  const onDuty = profile?.available === true;
+  const locationSharing = useCourierLocationSharing(carryingParcels || onDuty);
 
   const statusOptions = useMemo(
     () => (selectedDelivery ? getNextStatusOptions(selectedDelivery.status) : []),
@@ -194,12 +198,13 @@ const AssignedDeliveries: React.FC = () => {
         <Link to="/courier" className="btn btn-secondary deliveries-back"><ArrowLeft size={16} /> Dashboard</Link>
       </div>
 
-      {carryingParcels && (
+      {(carryingParcels || onDuty) && (
         <LocationSharingBanner
           status={locationSharing.status}
           enabled={locationSharing.enabled}
           lastSentAt={locationSharing.lastSentAt}
           onToggle={locationSharing.setEnabled}
+          audience={carryingParcels ? 'customers' : 'dispatch'}
         />
       )}
 
