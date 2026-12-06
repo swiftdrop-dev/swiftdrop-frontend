@@ -1,16 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Upload, CheckCircle } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { useToast } from '../../../components/shared/toastContext';
 import type { ParcelSize } from '../../../types/global.types';
 import { merchantApi } from '../api/merchant.api';
 import { randomUUID } from '../../../lib/uuid';
+import { SRI_LANKA_DISTRICTS } from '../../../lib/geo';
+import type { MerchantAddress } from '../types/merchant.types';
 
 interface BulkRow {
   id: string;
   recipientName: string;
   recipientPhone: string;
+  recipientEmail: string;
   deliveryAddress: string;
+  city: string;
   district: string;
   description: string;
   weight: number;
@@ -18,11 +22,11 @@ interface BulkRow {
   paymentMethod: 'cod' | 'online';
 }
 
-const DISTRICTS = ['Colombo','Gampaha','Kalutara','Kandy','Galle','Matara','Jaffna','Kurunegala'];
+const DISTRICTS = SRI_LANKA_DISTRICTS;
 
 const emptyRow = (): BulkRow => ({
-  id: randomUUID(), recipientName: '', recipientPhone: '',
-  deliveryAddress: '', district: 'Colombo', description: '',
+  id: randomUUID(), recipientName: '', recipientPhone: '', recipientEmail: '',
+  deliveryAddress: '', city: '', district: '', description: '',
   weight: 1, size: 'sm', paymentMethod: 'cod',
 });
 
@@ -31,6 +35,15 @@ const BulkBooking: React.FC = () => {
   const [rows, setRows] = useState<BulkRow[]>([emptyRow()]);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  // Every row is picked up from the merchant's registered primary pickup address (D36: never a made-up one).
+  const [pickup, setPickup] = useState<MerchantAddress | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    merchantApi.getMyProfile()
+      .then((p) => { if (live) setPickup(p.addresses.find((a) => a.isPrimaryPickup) ?? p.addresses[0] ?? null); })
+      .catch(() => { if (live) setPickup(null); });
+    return () => { live = false; };
+  }, []);
 
   const addRow = () => setRows(r => [...r, emptyRow()]);
   const removeRow = (id: string) => setRows(r => r.filter(row => row.id !== id));
@@ -39,8 +52,13 @@ const BulkBooking: React.FC = () => {
   };
 
   const handleSubmit = async () => {
-    const valid = rows.every(r => r.recipientName && r.recipientPhone && r.deliveryAddress);
+    if (!pickup) { showToast('Add your pickup address in Onboarding first: every parcel is collected from there.', 'error'); return; }
+    const valid = rows.every(r => r.recipientName.trim() && r.recipientPhone.trim() && r.deliveryAddress.trim() && r.city.trim() && r.district);
     if (!valid) { showToast('Please fill all required fields.', 'error'); return; }
+    // The delivery code is emailed to each recipient, so every row needs a valid email.
+    if (!rows.every(r => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.recipientEmail.trim()))) {
+      showToast('Enter a valid recipient email on every row. The delivery code is sent there.', 'error'); return;
+    }
     setSubmitting(true);
 
     const ordersToCreate = rows.map((row, idx) => ({
@@ -48,15 +66,17 @@ const BulkBooking: React.FC = () => {
       recipient: {
         name: row.recipientName,
         phone: row.recipientPhone,
+        email: row.recipientEmail.trim().toLowerCase(),
       },
       pickupAddress: {
-        street: 'Main Warehouse',
-        city: 'Colombo',
-        district: 'Colombo',
+        street: pickup.streetAddress || pickup.addressLine1,
+        city: pickup.city,
+        district: pickup.district,
+        postalCode: pickup.postalCode || undefined,
       },
       deliveryAddress: {
-        street: row.deliveryAddress,
-        city: row.district,
+        street: row.deliveryAddress.trim(),
+        city: row.city.trim(),
         district: row.district,
       },
       description: row.description || 'Bulk order package',
@@ -111,22 +131,29 @@ const BulkBooking: React.FC = () => {
           <button className="btn btn-secondary btn-sm">
             <Upload size={14} /> Import CSV
           </button>
-          <button className="btn btn-primary" onClick={handleSubmit} disabled={submitting}>
+          <button className="btn btn-primary" onClick={handleSubmit} disabled={submitting || !pickup}>
             {submitting ? <><div className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} /> Submitting…</> : `Submit ${rows.length} Parcel${rows.length !== 1 ? 's' : ''}`}
           </button>
         </div>
       </div>
 
+      <p role={pickup === null ? 'alert' : 'status'} style={{ marginBottom: 12, color: pickup === null ? 'var(--danger)' : 'var(--text-secondary)', fontSize: 13 }}>
+        {pickup === undefined ? 'Loading your pickup address…'
+          : pickup === null ? 'No pickup address registered. Add it (with its map location) in Onboarding before booking.'
+          : `Pickup for every parcel: ${pickup.addressLabel || pickup.hubName}, ${pickup.streetAddress || pickup.addressLine1}, ${pickup.city}, ${pickup.district}`}
+      </p>
       <div className="card" style={{ overflow: 'visible' }}>
         <div className="table-wrapper">
-          <table className="table" style={{ minWidth: 1000 }}>
+          <table className="table" style={{ minWidth: 1120 }}>
             <thead>
               <tr>
                 <th style={{ width: 32 }}>#</th>
                 <th>Recipient Name *</th>
                 <th>Phone *</th>
+                <th>Recipient Email *</th>
                 <th>Delivery Address *</th>
-                <th>District</th>
+                <th>City *</th>
+                <th>District *</th>
                 <th>Item Description</th>
                 <th style={{ width: 90 }}>Weight</th>
                 <th style={{ width: 90 }}>Size</th>
@@ -147,12 +174,21 @@ const BulkBooking: React.FC = () => {
                       value={row.recipientPhone} onChange={e => updateRow(row.id, 'recipientPhone', e.target.value)} />
                   </td>
                   <td>
+                    <input className="form-input" type="email" style={{ minWidth: 180 }} placeholder="amal@example.com" aria-label={`Recipient email, row ${idx + 1}`}
+                      value={row.recipientEmail} onChange={e => updateRow(row.id, 'recipientEmail', e.target.value)} />
+                  </td>
+                  <td>
                     <input className="form-input" style={{ minWidth: 180 }} placeholder="12 Main Street"
                       value={row.deliveryAddress} onChange={e => updateRow(row.id, 'deliveryAddress', e.target.value)} />
                   </td>
                   <td>
-                    <select className="form-input" value={row.district} onChange={e => updateRow(row.id, 'district', e.target.value)}>
-                      {DISTRICTS.map(d => <option key={d}>{d}</option>)}
+                    <input className="form-input" style={{ minWidth: 120 }} placeholder="Kandy" aria-label={`City, row ${idx + 1}`}
+                      value={row.city} onChange={e => updateRow(row.id, 'city', e.target.value)} />
+                  </td>
+                  <td>
+                    <select className="form-input" aria-label={`District, row ${idx + 1}`} value={row.district} onChange={e => updateRow(row.id, 'district', e.target.value)}>
+                      <option value="">Choose…</option>
+                      {DISTRICTS.map(d => <option key={d} value={d}>{d}</option>)}
                     </select>
                   </td>
                   <td>

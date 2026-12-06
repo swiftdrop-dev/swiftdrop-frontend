@@ -9,6 +9,7 @@ import type {
   MerchantBankAccount,
   UploadDocumentPayload,
   MerchantDocument,
+  DocumentType,
   GenerateApiKeyPayload,
   ApiKeyCreatedResponse,
   MerchantApiCredential,
@@ -118,7 +119,8 @@ export const merchantApi = {
       streetAddress: payload.streetAddress || payload.addressLine1 || '',
       city: payload.city,
       district: payload.district,
-      postalCode: payload.postalCode || '10000',
+      // Optional: an address without one is sent without one, never with a made-up code (D36).
+      postalCode: payload.postalCode?.trim() || undefined,
       latitude: payload.latitude,
       longitude: payload.longitude,
       contactPhone: payload.contactPhone,
@@ -162,6 +164,20 @@ export const merchantApi = {
       documentName: data.documentName || data.fileName,
       createdAt: data.createdAt || data.uploadedAt,
     };
+  },
+
+  /** Uploads a KYC document file (PDF, JPEG or PNG, at most 5 MB); merchant-service stores it. */
+  uploadDocumentFile: async (merchantId: string, documentType: DocumentType, file: File): Promise<MerchantDocument> => {
+    const form = new FormData();
+    form.append('documentType', documentType);
+    form.append('file', file);
+    const res = await apiClient.post<{ success: boolean; data: any }>(
+      `/merchants/onboarding/${merchantId}/documents/file`,
+      form,
+      { headers: { 'Content-Type': 'multipart/form-data' } },
+    );
+    const data = res.data.data;
+    return { ...data, documentName: data.fileName, createdAt: data.uploadedAt };
   },
 
   submitForReview: async (merchantId: string): Promise<MerchantProfile> => {
@@ -225,10 +241,13 @@ export const adminMerchantApi = {
   getMerchants: async (
     status?: string,
     page = 0,
-    size = 20
+    size = 20,
+    query = ''
   ): Promise<PageResponse<MerchantProfile>> => {
+    // Filtered, searched (business name, registration number, contact email) and paged on the server, newest first.
     const params = new URLSearchParams();
     if (status && status !== 'ALL') params.append('status', status);
+    if (query.trim()) params.append('q', query.trim());
     params.append('page', page.toString());
     params.append('size', size.toString());
 

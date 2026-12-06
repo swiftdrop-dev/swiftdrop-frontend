@@ -20,7 +20,9 @@ import {
 import DashboardLayout from "../../../components/layout/DashboardLayout";
 import { useToast } from "../../../components/shared/toastContext";
 import { useAuth } from "../../auth/context/useAuth";
-import { customerParcelApi } from "../services/customer-parcel.api";
+import { customerParcelApi, withLocations } from "../services/customer-parcel.api";
+import { LocationPicker } from "../../../components/location/LocationPicker";
+import type { GeoPoint } from "../../../lib/geo";
 import {
   pricingService,
   mapDistrictToZoneCode,
@@ -125,10 +127,13 @@ const BookParcel: React.FC = () => {
   const [error, setError] = useState("");
 
   const submittingRef = useRef(false);
+  // D13: optional pickup pin; without it dispatch can only match couriers by zone.
+  const [pickupPin, setPickupPin] = useState<GeoPoint | null>(null);
 
   const [form, setForm] = useState({
     recipientName: "",
     recipientPhone: "",
+    recipientEmail: "",
     pickupStreet: "",
     pickupCity: "Colombo",
     pickupDistrict: "Colombo",
@@ -228,6 +233,12 @@ const BookParcel: React.FC = () => {
       return;
     }
 
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.recipientEmail.trim())) {
+      setStep(1);
+      setError("Enter the recipient's email address. The delivery code is sent there.");
+      return;
+    }
+
     if (!estimate || estimateLoading) {
       setError("Please ensure a valid shipping fee estimate is calculated before confirming.");
       return;
@@ -251,6 +262,7 @@ const BookParcel: React.FC = () => {
       const bookingReq = {
         recipientName: form.recipientName.trim(),
         recipientPhone: form.recipientPhone,
+        recipientEmail: form.recipientEmail.trim().toLowerCase(),
         recipientAddress,
         pickupAddress,
         description: form.description.trim() || undefined,
@@ -264,7 +276,7 @@ const BookParcel: React.FC = () => {
         deliveryType: form.deliverySpeed,
       };
 
-      const booked = await customerParcelApi.bookParcel(bookingReq);
+      const booked = await customerParcelApi.bookParcel(withLocations(bookingReq, { pickup: pickupPin }));
 
       showToast(
         `Parcel booked successfully! Tracking: ${booked.trackingNumber}`,
@@ -498,6 +510,19 @@ const BookParcel: React.FC = () => {
                   </div>
                 </div>
 
+                <div style={{ marginTop: -8 }}>
+                  <LocationPicker
+                    id="pickupPin"
+                    label="Pickup location on the map (optional)"
+                    value={pickupPin}
+                    onChange={setPickupPin}
+                  />
+                  <p style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
+                    Pinning the pickup lets us offer it to the nearest courier right away. Without a pin, a dispatcher
+                    assigns it from couriers in your area.
+                  </p>
+                </div>
+
                 <div
                   style={{
                     borderLeft: "3px solid var(--success)",
@@ -589,6 +614,30 @@ const BookParcel: React.FC = () => {
                           />
                         </div>
                       </div>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="recipientEmail">
+                        Recipient Email *
+                      </label>
+                      <div className="form-input-icon">
+                        <Mail className="icon" size={16} />
+                        <input
+                          id="recipientEmail"
+                          type="email"
+                          className="form-input"
+                          placeholder="recipient@example.com"
+                          autoComplete="email"
+                          maxLength={254}
+                          value={form.recipientEmail}
+                          onChange={(event) => update("recipientEmail", event.target.value)}
+                          aria-describedby="recipientEmailHelp"
+                          required
+                        />
+                      </div>
+                      <p id="recipientEmailHelp" style={{ color: "var(--text-muted)", fontSize: 12, marginTop: 4 }}>
+                        The delivery code is emailed here. The recipient gives it to the courier at the door.
+                      </p>
                     </div>
 
                     <div className="form-group">
@@ -1068,6 +1117,11 @@ const BookParcel: React.FC = () => {
                         >
                           {form.pickupCity}, {form.pickupDistrict}
                         </p>
+                        <p style={{ color: "var(--text-secondary)", fontSize: 12 }}>
+                          {pickupPin
+                            ? `Pinned at ${pickupPin.latitude.toFixed(5)}, ${pickupPin.longitude.toFixed(5)}`
+                            : "No map pin: matched to couriers by area"}
+                        </p>
                       </div>
 
                       <div>
@@ -1109,6 +1163,15 @@ const BookParcel: React.FC = () => {
                           }}
                         >
                           {form.recipientPhone}
+                        </p>
+
+                        <p
+                          style={{
+                            color: "var(--text-muted)",
+                            marginTop: 4,
+                          }}
+                        >
+                          {form.recipientEmail}
                         </p>
                       </div>
                     </div>

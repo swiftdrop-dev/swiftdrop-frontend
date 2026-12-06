@@ -18,14 +18,15 @@ export type BusinessType =
   | 'RETAIL'
   | 'OTHER';
 export type ContactType = 'PRIMARY' | 'FINANCE' | 'OPERATIONS' | 'TECHNICAL';
+// Mirrors merchant-service DocumentType (and its database check).
 export type DocumentType =
   | 'BUSINESS_REGISTRATION'
   | 'TAX_CERTIFICATE'
-  | 'DIRECTOR_ID'
-  | 'PROOF_OF_ADDRESS'
-  | 'BANK_STATEMENT'
-  | 'OTHER';
-export type VerificationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+  | 'DIRECTOR_NIC_PASSPORT'
+  | 'BANK_PASSBOOK'
+  | 'UTILITY_BILL';
+// Mirrors merchant-service VerificationStatus.
+export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type SettlementCycle = 'DAILY' | 'WEEKLY' | 'BIWEEKLY' | 'MONTHLY';
 
 export interface MerchantContact {

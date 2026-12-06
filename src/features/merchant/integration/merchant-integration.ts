@@ -84,7 +84,7 @@ export function previewIntegration(state: string): MerchantIntegration {
     status: "PENDING",
     details: {
       merchantOrderRef: "SAMPLE-ORDER",
-      recipient: { name: "Sample Recipient", phone: "+94112345678" },
+      recipient: { name: "Sample Recipient", phone: "+94112345678", email: "recipient@example.com" },
       pickupAddress: {
         street: "Sample Street",
         city: "Colombo",

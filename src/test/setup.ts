@@ -6,6 +6,12 @@ vi.mock("lucide-react", () => {
   const Icon = () => null;
   return {
     Circle: Icon,
+    Crosshair: Icon,
+    Plus: Icon,
+    Upload: Icon,
+    ShieldCheck: Icon,
+    Building2: Icon,
+    CreditCard: Icon,
     Inbox: Icon,
     CheckCircle: Icon,
     Clock: Icon,

@@ -7,6 +7,8 @@ interface Props {
   enabled: boolean;
   lastSentAt: Date | null;
   onToggle: (enabled: boolean) => void;
+  /** Who sees the location: customers of carried parcels, or (on duty, carrying nothing) dispatch only (D13). */
+  audience?: 'customers' | 'dispatch';
 }
 
 const MESSAGES: Record<SharingStatus, string> = {
@@ -19,8 +21,14 @@ const MESSAGES: Record<SharingStatus, string> = {
 };
 
 // Visible indicator (and opt-out) for live GPS sharing during active deliveries
-export const LocationSharingBanner: React.FC<Props> = ({ status, enabled, lastSentAt, onToggle }) => {
+const DISPATCH_MESSAGES: Partial<Record<SharingStatus, string>> = {
+  off: 'Location sharing is paused. Dispatch cannot offer you nearby parcels.',
+  sharing: 'You are on duty: your location goes to dispatch only, so nearby parcels can be offered to you. Customers do not see it.',
+};
+
+export const LocationSharingBanner: React.FC<Props> = ({ status, enabled, lastSentAt, onToggle, audience = 'customers' }) => {
   const isProblem = status === 'denied' || status === 'unsupported' || status === 'error';
+  const message = (audience === 'dispatch' ? DISPATCH_MESSAGES[status] : undefined) ?? MESSAGES[status];
   return (
     <section
       className="card"
@@ -37,7 +45,7 @@ export const LocationSharingBanner: React.FC<Props> = ({ status, enabled, lastSe
     >
       <Navigation size={18} color={status === 'sharing' ? '#22c55e' : 'var(--text-muted)'} />
       <div style={{ flex: 1, fontSize: 13 }}>
-        <div>{MESSAGES[status]}</div>
+        <div>{message}</div>
         {status === 'sharing' && lastSentAt && (
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
             Last sent {lastSentAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}

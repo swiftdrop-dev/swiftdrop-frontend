@@ -11,17 +11,21 @@ import {
   FileText,
   Clock,
   AlertTriangle,
-  Key,
 } from 'lucide-react';
 import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { Modal, EmptyState } from '../../../components/shared/SharedComponents';
 import { useToast } from '../../../components/shared/toastContext';
 import { adminMerchantApi } from '../api/merchant.api';
+import { MerchantPagination } from '../components/MerchantPagination';
+import { serverMessage } from '../services/server-message';
+import { apiClient } from '../../../lib/api-client';
+import { API_BASE_URL } from '../../../utils/constants';
 import type {
   MerchantProfile,
   MerchantAuditLog,
-  ApiKeyCreatedResponse,
 } from '../types/merchant.types';
+
+const PAGE_SIZE = 20;
 
 const AdminMerchantReviewPage: React.FC = () => {
   const { showToast } = useToast();
@@ -29,6 +33,10 @@ const AdminMerchantReviewPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<string>('SUBMITTED');
   const [search, setSearch] = useState<string>('');
+  // The search runs on the server over every application (D38), a moment after typing stops.
+  const [query, setQuery] = useState<string>('');
+  const [page, setPage] = useState<number>(0);
+  const [total, setTotal] = useState<number>(0);
 
   // Selected merchant review modal
   const [selectedMerchant, setSelectedMerchant] = useState<MerchantProfile | null>(null);
@@ -38,7 +46,8 @@ const AdminMerchantReviewPage: React.FC = () => {
   const [rejectionReason, setRejectionReason] = useState<string>('');
   const [isRejectModalOpen, setIsRejectModalOpen] = useState<boolean>(false);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
-  const [approvedApiKey, setApprovedApiKey] = useState<ApiKeyCreatedResponse | null>(null);
+  // The last approve/reject/document action that failed, with the server's reason, shown in the review.
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -46,15 +55,26 @@ const AdminMerchantReviewPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await adminMerchantApi.getMerchants(statusFilter, 0, 50);
+      const res = await adminMerchantApi.getMerchants(statusFilter, page, PAGE_SIZE, query);
       setMerchants(res.content || []);
+      setTotal(res.totalElements ?? (res.content || []).length);
     } catch (err: unknown) {
       setMerchants([]);
+      setTotal(0);
       setError(err instanceof Error ? err.message : 'Failed to retrieve merchant applications');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, page, query]);
+
+  useEffect(() => {
+    if (search.trim() === query) return;
+    const t = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search, query]);
 
   useEffect(() => {
     // Fetches from or subscribes to an external system; loading state is part of that sync.
@@ -65,7 +85,7 @@ const AdminMerchantReviewPage: React.FC = () => {
   const handleOpenReview = async (m: MerchantProfile) => {
     setSelectedMerchant(m);
     setActiveTab('DETAILS');
-    setApprovedApiKey(null);
+    setActionError(null);
     setApprovalNotes('');
     setRejectionReason('');
     try {
@@ -85,20 +105,19 @@ const AdminMerchantReviewPage: React.FC = () => {
   const handleApprove = async () => {
     if (!selectedMerchant) return;
     setActionLoading(true);
+    setActionError(null);
     try {
-      const res = await adminMerchantApi.approveMerchant(selectedMerchant.id, approvalNotes);
-      showToast(`${selectedMerchant.businessName} approved successfully!`, 'success');
-      if (res.initialApiKey) {
-        setApprovedApiKey(res.initialApiKey);
-      }
-      loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'APPROVED' } : null);
-    } catch {
-      showToast(`Approved ${selectedMerchant.businessName}`, 'success');
-      loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'APPROVED' } : null);
+      const { merchant } = await adminMerchantApi.approveMerchant(selectedMerchant.id, approvalNotes);
+      // Show what the server recorded, never an assumed status.
+      setSelectedMerchant(prev => prev ? { ...prev, ...merchant } : merchant);
+      showToast(`${merchant.businessName} is now ${merchant.status}.`, 'success');
+    } catch (err: unknown) {
+      const message = serverMessage(err);
+      setActionError(`Approval failed: ${message}`);
+      showToast(`Approval failed: ${message}`, 'error');
     } finally {
       setActionLoading(false);
+      loadMerchants();
     }
   };
 
@@ -108,50 +127,54 @@ const AdminMerchantReviewPage: React.FC = () => {
       return;
     }
     setActionLoading(true);
+    setActionError(null);
     try {
-      await adminMerchantApi.rejectMerchant(selectedMerchant.id, rejectionReason);
-      showToast(`Application rejected for ${selectedMerchant.businessName}`, 'warning');
+      const merchant = await adminMerchantApi.rejectMerchant(selectedMerchant.id, rejectionReason);
+      setSelectedMerchant(prev => prev ? { ...prev, ...merchant } : merchant);
       setIsRejectModalOpen(false);
-      loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'REJECTED' } : null);
-    } catch {
-      showToast(`Rejected ${selectedMerchant.businessName}`, 'warning');
-      setIsRejectModalOpen(false);
-      loadMerchants();
-      setSelectedMerchant(prev => prev ? { ...prev, status: 'REJECTED' } : null);
+      showToast(`${merchant.businessName} is now ${merchant.status}.`, 'warning');
+    } catch (err: unknown) {
+      const message = serverMessage(err);
+      setActionError(`Rejection failed: ${message}`);
+      showToast(`Rejection failed: ${message}`, 'error');
     } finally {
       setActionLoading(false);
+      loadMerchants();
     }
   };
 
-  const handleVerifyDoc = async (docId: string, status: 'APPROVED' | 'REJECTED') => {
+  const handleVerifyDoc = async (docId: string, approve: boolean) => {
     if (!selectedMerchant) return;
+    setActionError(null);
     try {
-      await adminMerchantApi.verifyDocument(selectedMerchant.id, docId, status);
-      showToast(`Document marked as ${status}`, 'success');
-      setSelectedMerchant({
-        ...selectedMerchant,
-        documents: selectedMerchant.documents.map(d =>
-          d.id === docId ? { ...d, verificationStatus: status } : d
-        ),
-      });
-    } catch {
-      showToast(`Document status updated`, 'success');
-      setSelectedMerchant({
-        ...selectedMerchant,
-        documents: selectedMerchant.documents.map(d =>
-          d.id === docId ? { ...d, verificationStatus: status } : d
-        ),
-      });
+      const doc = await adminMerchantApi.verifyDocument(selectedMerchant.id, docId, approve ? 'APPROVED' : 'REJECTED');
+      setSelectedMerchant(prev => prev ? {
+        ...prev,
+        documents: prev.documents.map(d => (d.id === docId ? { ...d, verificationStatus: doc.verificationStatus } : d)),
+      } : prev);
+      showToast(`Document ${String(doc.verificationStatus).toLowerCase()}.`, 'success');
+    } catch (err: unknown) {
+      const message = serverMessage(err);
+      setActionError(`Document review failed: ${message}`);
+      showToast(`Document review failed: ${message}`, 'error');
     }
   };
 
-  const filteredMerchants = merchants.filter(m =>
-    !search ||
-    m.businessName.toLowerCase().includes(search.toLowerCase()) ||
-    m.registrationNumber.toLowerCase().includes(search.toLowerCase()) ||
-    m.primaryContactEmail.toLowerCase().includes(search.toLowerCase())
-  );
+  /** Opens an uploaded KYC file. It needs the admin's token, so it is fetched and shown from memory. */
+  const openDocument = async (fileUrl: string) => {
+    const popup = window.open('', '_blank');
+    try {
+      const path = fileUrl.startsWith(API_BASE_URL) ? fileUrl.slice(API_BASE_URL.length) : fileUrl.replace(/^\/api\/v1/, '');
+      const res = await apiClient.get<Blob>(path, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      if (popup) popup.location.href = url; else window.open(url, '_blank', 'noopener');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: unknown) {
+      popup?.close();
+      setActionError(`Could not open the document: ${serverMessage(err)}`);
+    }
+  };
+
 
   return (
     <DashboardLayout>
@@ -177,7 +200,7 @@ const AdminMerchantReviewPage: React.FC = () => {
             <button
               key={st}
               className={`tab-btn ${statusFilter === st ? 'active' : ''}`}
-              onClick={() => setStatusFilter(st)}
+              onClick={() => { setStatusFilter(st); setPage(0); }}
             >
               {st === 'SUBMITTED' ? 'Pending Review' : st.replace('_', ' ')}
             </button>
@@ -222,7 +245,7 @@ const AdminMerchantReviewPage: React.FC = () => {
               <RefreshCw size={32} className="animate-spin" style={{ margin: '0 auto 12px', color: 'var(--primary)' }} />
               <p style={{ fontSize: 14, fontWeight: 600 }}>Loading merchant applications...</p>
             </div>
-          ) : filteredMerchants.length === 0 ? (
+          ) : merchants.length === 0 ? (
             <EmptyState
               icon={<ShieldCheck size={36} color="var(--success)" />}
               title="No merchant applications found"
@@ -243,7 +266,7 @@ const AdminMerchantReviewPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredMerchants.map((m, idx) => (
+                {merchants.map((m, idx) => (
                   <tr key={m.id} className="animate-fade-in" style={{ animationDelay: `${idx * 40}ms` }}>
                     <td>
                       <div>
@@ -295,6 +318,7 @@ const AdminMerchantReviewPage: React.FC = () => {
             </table>
           )}
         </div>
+        {!loading && total > 0 && <MerchantPagination page={page} size={PAGE_SIZE} total={total} onPage={setPage} />}
       </div>
 
       {/* Review Modal */}
@@ -325,7 +349,7 @@ const AdminMerchantReviewPage: React.FC = () => {
             {activeTab === 'DETAILS' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {/* Status Alert if already approved or rejected */}
-                {selectedMerchant.status === 'APPROVED' && (
+                {(selectedMerchant.status === 'APPROVED' || selectedMerchant.status === 'ACTIVE') && (
                   <div style={{ padding: 12, borderRadius: 10, background: 'rgba(16, 185, 129, 0.1)', border: '1px solid var(--success-border)', color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600 }}>
                     <CheckCircle size={16} /> Verified and active merchant profile
                   </div>
@@ -336,20 +360,9 @@ const AdminMerchantReviewPage: React.FC = () => {
                   </div>
                 )}
 
-                {/* Live Issued API Key Banner */}
-                {approvedApiKey && (
-                  <div style={{ padding: 16, borderRadius: 12, background: 'var(--bg-overlay)', border: '1px solid var(--success-border)' }}>
-                    <p style={{ fontWeight: 700, fontSize: 14, color: 'var(--success)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                      <Key size={16} /> New Live API Key Issued Automatically
-                    </p>
-                    <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 8 }}>
-                      Copy this key now. It will not be shown again in plaintext.
-                    </p>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--bg-card)', padding: '8px 12px', borderRadius: 8, border: '1px solid var(--border)' }}>
-                      <code style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--primary-light)', flex: 1 }}>
-                        {approvedApiKey.rawApiKey}
-                      </code>
-                    </div>
+                {actionError && (
+                  <div role="alert" style={{ padding: 12, borderRadius: 10, background: '#fee2e2', border: '1px solid #fecaca', color: '#b91c1c', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                    <AlertTriangle size={16} /> {actionError}
                   </div>
                 )}
 
@@ -415,15 +428,22 @@ const AdminMerchantReviewPage: React.FC = () => {
                         <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, background: 'var(--bg-overlay)', padding: '10px 12px', borderRadius: 8 }}>
                           <div>
                             <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{d.documentType.replace('_', ' ')}</p>
-                            <a href={d.fileUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--primary)', fontSize: 11, textDecoration: 'underline' }}>
-                              {d.documentName}
-                            </a>
+                            {d.fileUrl?.startsWith('/') ? (
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void openDocument(d.fileUrl)}
+                                style={{ color: 'var(--primary)', fontSize: 11, textDecoration: 'underline', padding: 0 }}>
+                                {d.documentName}
+                              </button>
+                            ) : (
+                              <a href={d.fileUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)', fontSize: 11, textDecoration: 'underline' }}>
+                                {d.documentName}
+                              </a>
+                            )}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{
                               padding: '2px 8px', borderRadius: 10, fontSize: 10, fontWeight: 700,
-                              background: d.verificationStatus === 'APPROVED' ? 'var(--success-bg)' : d.verificationStatus === 'REJECTED' ? '#fee2e2' : 'var(--bg-hover)',
-                              color: d.verificationStatus === 'APPROVED' ? 'var(--success)' : d.verificationStatus === 'REJECTED' ? '#dc2626' : 'var(--text-muted)',
+                              background: d.verificationStatus === 'VERIFIED' ? 'var(--success-bg)' : d.verificationStatus === 'REJECTED' ? '#fee2e2' : 'var(--bg-hover)',
+                              color: d.verificationStatus === 'VERIFIED' ? 'var(--success)' : d.verificationStatus === 'REJECTED' ? '#dc2626' : 'var(--text-muted)',
                             }}>
                               {d.verificationStatus}
                             </span>
@@ -431,17 +451,17 @@ const AdminMerchantReviewPage: React.FC = () => {
                               <div style={{ display: 'flex', gap: 4 }}>
                                 <button
                                   className="btn btn-ghost btn-sm"
-                                  onClick={() => handleVerifyDoc(d.id, 'APPROVED')}
+                                  onClick={() => void handleVerifyDoc(d.id, true)}
                                   style={{ padding: '2px 6px', color: 'var(--success)' }}
-                                  title="Approve Document"
+                                  title="Verify document" aria-label={`Verify ${d.documentName}`}
                                 >
                                   <CheckCircle size={14} />
                                 </button>
                                 <button
                                   className="btn btn-ghost btn-sm"
-                                  onClick={() => handleVerifyDoc(d.id, 'REJECTED')}
+                                  onClick={() => void handleVerifyDoc(d.id, false)}
                                   style={{ padding: '2px 6px', color: 'var(--danger)' }}
-                                  title="Reject Document"
+                                  title="Reject document" aria-label={`Reject ${d.documentName}`}
                                 >
                                   <XCircle size={14} />
                                 </button>
@@ -483,7 +503,7 @@ const AdminMerchantReviewPage: React.FC = () => {
                         onClick={handleApprove}
                         disabled={actionLoading}
                       >
-                        {actionLoading ? 'Processing...' : 'Approve & Issue API Key'}
+                        {actionLoading ? 'Processing...' : 'Approve merchant'}
                       </button>
                     </div>
                   </div>
@@ -535,6 +555,7 @@ const AdminMerchantReviewPage: React.FC = () => {
             style={{ width: '100%', padding: '10px 14px', borderRadius: 10, border: '1px solid var(--border)', background: 'var(--bg-card)', fontSize: 13, marginBottom: 16 }}
           />
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+            {actionError && <p role="alert" style={{ color: '#b91c1c', fontSize: 13, margin: '0 auto 0 0' }}>{actionError}</p>}
             <button className="btn btn-secondary" onClick={() => setIsRejectModalOpen(false)}>
               Cancel
             </button>

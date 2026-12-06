@@ -84,6 +84,8 @@ function assignmentText(jobs: DispatchJobListItem[]): string {
 const AssignCourier: React.FC = () => {
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
+  // The search runs on the server over every waiting job (D27), a moment after typing stops.
+  const [query, setQuery] = useState('');
   const [selectedZone, setSelectedZone] = useState<string>('ALL');
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -114,7 +116,7 @@ const AssignCourier: React.FC = () => {
     }
     try {
       const zoneParam = selectedZone === 'ALL' ? undefined : selectedZone;
-      const res = await dispatchApi.getUnassignedQueue(zoneParam, page, 20);
+      const res = await dispatchApi.getUnassignedQueue(zoneParam, page, 20, query);
       setJobs(Array.isArray(res?.content) ? res.content : []);
       setTotalPages(res?.totalPages ?? 0);
       setTotalElements(res?.totalElements ?? 0);
@@ -129,7 +131,16 @@ const AssignCourier: React.FC = () => {
         setLoading(false);
       }
     }
-  }, [selectedZone, page]);
+  }, [selectedZone, page, query]);
+
+  useEffect(() => {
+    if (search.trim() === query) return;
+    const t = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search, query]);
 
   const loadFleet = useCallback(async () => {
     setFleetLoading(true);
@@ -233,15 +244,6 @@ const AssignCourier: React.FC = () => {
     }
   };
 
-  const filteredJobs = jobs.filter((job) => {
-    const destination = jobDestination(job);
-    const matchesSearch =
-      !search ||
-      job.trackingNumber.toLowerCase().includes(search.toLowerCase()) ||
-      (job.pickupCity || '').toLowerCase().includes(search.toLowerCase()) ||
-      destination.toLowerCase().includes(search.toLowerCase());
-    return matchesSearch;
-  });
 
   const getPriorityBadge = (priority: DispatchPriority | string) => {
     const label = priority || 'STANDARD';
@@ -327,7 +329,7 @@ const AssignCourier: React.FC = () => {
                 Retry
               </button>
             </div>
-          ) : filteredJobs.length === 0 ? (
+          ) : jobs.length === 0 ? (
             <div className="empty-state">
               <CheckCircle size={44} color="var(--success)" style={{ margin: '0 auto 14px' }} />
               <h3>All parcels dispatched</h3>
@@ -348,7 +350,7 @@ const AssignCourier: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredJobs.map((job, index) => (
+                {jobs.map((job, index) => (
                   <tr key={job.id} className="animate-fade-in" style={{ animationDelay: `${index * 40}ms` }}>
                     <td>{getPriorityBadge(job.priority)}</td>
                     <td>
@@ -557,7 +559,7 @@ const AssignCourier: React.FC = () => {
                   {typeof activeJob.pickupLatitude === 'number' && typeof activeJob.pickupLongitude === 'number' ? (
                     <p style={{ fontSize: 12 }}>GPS: {activeJob.pickupLatitude.toFixed(4)}, {activeJob.pickupLongitude.toFixed(4)}</p>
                   ) : (
-                    <p style={{ fontSize: 12 }}>Location unavailable</p>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--warning)' }}>Pickup location unknown (no map pin)</p>
                   )}
                 </div>
                 <div>
@@ -613,6 +615,12 @@ const AssignCourier: React.FC = () => {
                 />
               </label>
             </div>
+
+            <p role="note" style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
+              {typeof activeJob.pickupLatitude === 'number' && typeof activeJob.pickupLongitude === 'number'
+                ? 'Couriers within the radius of the pickup pin, nearest first.'
+                : `Pickup location unknown: only couriers currently inside dispatch zone ${jobZone(activeJob) || '(none)'} are listed, without a distance. If no zone is configured, nobody can be matched: ask the sender for the pickup location.`}
+            </p>
 
             {loadingCandidates ? (
               <div style={{ textAlign: 'center', padding: '36px 12px', color: 'var(--text-muted)' }}>
@@ -678,9 +686,15 @@ const AssignCourier: React.FC = () => {
 
                       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
                         <div style={{ textAlign: 'right' }}>
-                          <p style={{ fontWeight: 700, fontSize: 14, color: 'var(--primary-light)' }}>
-                            {courier.distanceKm} km
-                          </p>
+                          {typeof courier.distanceKm === 'number' ? (
+                            <p style={{ fontWeight: 700, fontSize: 14, color: 'var(--primary-light)' }}>
+                              {courier.distanceKm} km
+                            </p>
+                          ) : (
+                            <p style={{ fontWeight: 700, fontSize: 12, color: 'var(--warning)', maxWidth: 180 }}>
+                              {courier.locationNote ?? 'pickup location unknown'}
+                            </p>
+                          )}
                         </div>
                         <button
                           className="btn btn-primary btn-sm"

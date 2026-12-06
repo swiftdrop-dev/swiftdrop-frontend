@@ -16,16 +16,19 @@ export function MerchantOrderForm({
   pending: boolean;
   onSubmit: (data: MerchantOrderCreate) => Promise<void>;
 }) {
+  // The merchant's registered primary pickup address (with its map pin) is the default pickup; never a made-up one.
+  const primary = profile?.addresses?.find((a) => a.isPrimaryPickup) ?? profile?.addresses?.[0];
   const { register, handleSubmit, getFieldState, formState } =
     useForm<MerchantOrderCreate>({
       resolver: zodResolver(orderSchema),
       defaultValues: {
         merchantOrderRef: "",
-        recipient: { name: "", phone: "" },
+        recipient: { name: "", phone: "", email: "" },
         pickupAddress: {
-          street: profile?.pickupStreet ?? "",
-          city: profile?.pickupCity ?? "",
-          district: profile?.pickupDistrict ?? "",
+          street: primary?.streetAddress ?? primary?.addressLine1 ?? profile?.pickupStreet ?? "",
+          city: primary?.city ?? profile?.pickupCity ?? "",
+          district: primary?.district ?? profile?.pickupDistrict ?? "",
+          postalCode: primary?.postalCode ?? "",
         },
         deliveryAddress: { street: "", city: "", district: "" },
         description: "",
@@ -75,6 +78,7 @@ export function MerchantOrderForm({
           {field("merchantOrderRef", "Merchant order reference")}
           {field("recipient.name", "Recipient name")}
           {field("recipient.phone", "Recipient phone", "tel")}
+          {field("recipient.email", "Recipient email (delivery code is sent here)", "email")}
         </div>
         {(["pickupAddress", "deliveryAddress"] as const).map((group) => (
           <section

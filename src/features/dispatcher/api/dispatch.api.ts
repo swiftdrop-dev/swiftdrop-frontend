@@ -11,9 +11,11 @@ import type {
 
 
 export const dispatchApi = {
-  getUnassignedQueue: async (zoneCode?: string, page = 0, size = 20): Promise<PageResponse<DispatchJobSummary>> => {
+  getUnassignedQueue: async (zoneCode?: string, page = 0, size = 20, query = ''): Promise<PageResponse<DispatchJobSummary>> => {
+    // Searched (tracking number, pickup or delivery city) and paged on the server across every waiting job, newest first.
     const params = new URLSearchParams();
     if (zoneCode) params.append('zoneCode', zoneCode);
+    if (query.trim()) params.append('q', query.trim());
     params.append('page', page.toString());
     params.append('size', size.toString());
 

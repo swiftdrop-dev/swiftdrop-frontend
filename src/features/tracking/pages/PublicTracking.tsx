@@ -16,21 +16,10 @@ import {
   StatusBadge,
   StatusTimeline,
 } from "../../../components/shared/SharedComponents";
+import { toParcelStatus, toStatusEvents } from "../../../utils/parcel-status";
 
-function mapStatus(backendStatus: string): ParcelStatus {
-  if (!backendStatus) return "pending";
-  const s = backendStatus.toLowerCase();
-  if (s === "created") return "pending";
-  if (s === "assigned") return "assigned";
-  if (s === "picked_up" || s === "pickedup") return "picked_up";
-  if (s === "in_transit") return "in_transit";
-  if (s === "out_for_delivery") return "out_for_delivery";
-  if (s === "delivered") return "delivered";
-  if (s === "failed" || s === "delivery_failed") return "failed";
-  if (s === "cancelled") return "cancelled";
-  if (s === "returned") return "returned";
-  return "pending";
-}
+/** Parcel-service statuses are all known names; 'pending' only covers a contract break, shown as not started. */
+const mapStatus = (backendStatus: string): ParcelStatus => toParcelStatus(backendStatus) ?? "pending";
 
 interface PublicTrackingResult {
   trackingNumber: string;
@@ -73,12 +62,7 @@ const PublicTracking: React.FC = () => {
       const res: PublicTrackingData = await trackingApi.getPublicTracking(num.trim());
       if (res && res.trackingNumber) {
         const status = mapStatus(res.status);
-        const history = (res.timeline || []).map((t) => ({
-          status: mapStatus(t.status),
-          timestamp: t.timestamp,
-          note: t.description || t.title,
-          location: t.location || undefined,
-        }));
+        const history = toStatusEvents(res.timeline);
 
         setResult({
           trackingNumber: res.trackingNumber,

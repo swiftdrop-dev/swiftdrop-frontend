@@ -44,10 +44,13 @@ export interface CourierCandidate {
   courierName: string;
   courierPhone: string;
   vehicleType: string;
-  distanceKm: number;
+  /** Null when the job has no pickup pin (D13): couriers are then matched by zone, without a distance. */
+  distanceKm: number | null;
   activeDeliveriesCount: number;
   maxCapacity: number;
-  matchScore: number;
+  matchScore: number | null;
+  /** e.g. "pickup location unknown: courier is inside zone ZONE_WP_COLOMBO". */
+  locationNote?: string | null;
 }
 
 export interface DispatchJobListItem {
