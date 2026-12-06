@@ -86,3 +86,27 @@ describe("admin merchant review shows the real result (D32)", () => {
     expect(screen.getByText("PENDING")).toBeInTheDocument();
   });
 });
+
+describe("admin merchant review searches and pages on the server (D38)", () => {
+  it("sends the search text to the server instead of filtering the loaded page", async () => {
+    render(<MemoryRouter><AdminMerchantReviewPage /></MemoryRouter>);
+    await screen.findByRole("button", { name: /Inspect & Review/ });
+    expect(admin.getMerchants).toHaveBeenLastCalledWith("SUBMITTED", 0, 20, "");
+    const older = { ...submitted, id: "m-60", businessName: "Oldest Spice Traders" };
+    admin.getMerchants.mockResolvedValue({ content: [older], totalElements: 1 });
+    fireEvent.change(screen.getByPlaceholderText(/Search business/), { target: { value: " oldest spice " } });
+    expect(await screen.findByText("Oldest Spice Traders")).toBeInTheDocument();
+    expect(admin.getMerchants).toHaveBeenLastCalledWith("SUBMITTED", 0, 20, "oldest spice");
+    expect(screen.queryByText("Lanka Shop")).not.toBeInTheDocument();
+  });
+
+  it("pages through every application", async () => {
+    admin.getMerchants.mockResolvedValue({ content: [submitted], totalElements: 54 });
+    render(<MemoryRouter><AdminMerchantReviewPage /></MemoryRouter>);
+    expect(await screen.findByText(/1–20 of 54 records/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(admin.getMerchants).toHaveBeenLastCalledWith("SUBMITTED", 1, 20, ""));
+    fireEvent.click(await screen.findByRole("button", { name: "Pending Review" }));
+    await waitFor(() => expect(admin.getMerchants).toHaveBeenLastCalledWith("SUBMITTED", 0, 20, ""));
+  });
+});

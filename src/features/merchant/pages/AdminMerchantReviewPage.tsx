@@ -16,6 +16,7 @@ import DashboardLayout from '../../../components/layout/DashboardLayout';
 import { Modal, EmptyState } from '../../../components/shared/SharedComponents';
 import { useToast } from '../../../components/shared/toastContext';
 import { adminMerchantApi } from '../api/merchant.api';
+import { MerchantPagination } from '../components/MerchantPagination';
 import { serverMessage } from '../services/server-message';
 import { apiClient } from '../../../lib/api-client';
 import { API_BASE_URL } from '../../../utils/constants';
@@ -24,12 +25,18 @@ import type {
   MerchantAuditLog,
 } from '../types/merchant.types';
 
+const PAGE_SIZE = 20;
+
 const AdminMerchantReviewPage: React.FC = () => {
   const { showToast } = useToast();
   const [merchants, setMerchants] = useState<MerchantProfile[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<string>('SUBMITTED');
   const [search, setSearch] = useState<string>('');
+  // The search runs on the server over every application (D38), a moment after typing stops.
+  const [query, setQuery] = useState<string>('');
+  const [page, setPage] = useState<number>(0);
+  const [total, setTotal] = useState<number>(0);
 
   // Selected merchant review modal
   const [selectedMerchant, setSelectedMerchant] = useState<MerchantProfile | null>(null);
@@ -48,15 +55,26 @@ const AdminMerchantReviewPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await adminMerchantApi.getMerchants(statusFilter, 0, 50);
+      const res = await adminMerchantApi.getMerchants(statusFilter, page, PAGE_SIZE, query);
       setMerchants(res.content || []);
+      setTotal(res.totalElements ?? (res.content || []).length);
     } catch (err: unknown) {
       setMerchants([]);
+      setTotal(0);
       setError(err instanceof Error ? err.message : 'Failed to retrieve merchant applications');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, page, query]);
+
+  useEffect(() => {
+    if (search.trim() === query) return;
+    const t = setTimeout(() => {
+      setQuery(search.trim());
+      setPage(0);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search, query]);
 
   useEffect(() => {
     // Fetches from or subscribes to an external system; loading state is part of that sync.
@@ -157,12 +175,6 @@ const AdminMerchantReviewPage: React.FC = () => {
     }
   };
 
-  const filteredMerchants = merchants.filter(m =>
-    !search ||
-    m.businessName.toLowerCase().includes(search.toLowerCase()) ||
-    m.registrationNumber.toLowerCase().includes(search.toLowerCase()) ||
-    m.primaryContactEmail.toLowerCase().includes(search.toLowerCase())
-  );
 
   return (
     <DashboardLayout>
@@ -188,7 +200,7 @@ const AdminMerchantReviewPage: React.FC = () => {
             <button
               key={st}
               className={`tab-btn ${statusFilter === st ? 'active' : ''}`}
-              onClick={() => setStatusFilter(st)}
+              onClick={() => { setStatusFilter(st); setPage(0); }}
             >
               {st === 'SUBMITTED' ? 'Pending Review' : st.replace('_', ' ')}
             </button>
@@ -233,7 +245,7 @@ const AdminMerchantReviewPage: React.FC = () => {
               <RefreshCw size={32} className="animate-spin" style={{ margin: '0 auto 12px', color: 'var(--primary)' }} />
               <p style={{ fontSize: 14, fontWeight: 600 }}>Loading merchant applications...</p>
             </div>
-          ) : filteredMerchants.length === 0 ? (
+          ) : merchants.length === 0 ? (
             <EmptyState
               icon={<ShieldCheck size={36} color="var(--success)" />}
               title="No merchant applications found"
@@ -254,7 +266,7 @@ const AdminMerchantReviewPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filteredMerchants.map((m, idx) => (
+                {merchants.map((m, idx) => (
                   <tr key={m.id} className="animate-fade-in" style={{ animationDelay: `${idx * 40}ms` }}>
                     <td>
                       <div>
@@ -306,6 +318,7 @@ const AdminMerchantReviewPage: React.FC = () => {
             </table>
           )}
         </div>
+        {!loading && total > 0 && <MerchantPagination page={page} size={PAGE_SIZE} total={total} onPage={setPage} />}
       </div>
 
       {/* Review Modal */}

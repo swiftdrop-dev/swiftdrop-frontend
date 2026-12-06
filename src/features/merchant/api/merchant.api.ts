@@ -241,10 +241,13 @@ export const adminMerchantApi = {
   getMerchants: async (
     status?: string,
     page = 0,
-    size = 20
+    size = 20,
+    query = ''
   ): Promise<PageResponse<MerchantProfile>> => {
+    // Filtered, searched (business name, registration number, contact email) and paged on the server, newest first.
     const params = new URLSearchParams();
     if (status && status !== 'ALL') params.append('status', status);
+    if (query.trim()) params.append('q', query.trim());
     params.append('page', page.toString());
     params.append('size', size.toString());
 
