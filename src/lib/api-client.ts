@@ -1,6 +1,7 @@
 
 import axios from 'axios';
 import { API_BASE_URL } from '../utils/constants';
+import { endSessionAndSignIn, ensureFreshToken, TOKEN_KEY } from './session';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -9,8 +10,13 @@ export const apiClient = axios.create({
   },
 });
 
-apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('swiftdrop_token');
+const AUTH_PATHS = ['/auth/login', '/auth/register', '/auth/google', '/auth/refresh'];
+const isAuthCall = (url: string | undefined) => AUTH_PATHS.some((path) => (url ?? '').includes(path));
+
+apiClient.interceptors.request.use(async (config) => {
+  // D25: renew a token that is about to expire before using it.
+  if (!isAuthCall(config.url)) await ensureFreshToken();
+  const token = localStorage.getItem(TOKEN_KEY);
 
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`;
@@ -22,18 +28,9 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (axios.isAxiosError(error) && error.response?.status === 401) {
-      const url = error.config?.url ?? '';
-      const isAuthAttempt = ['/auth/login', '/auth/register', '/auth/google'].some((path) => url.includes(path));
-      if (!isAuthAttempt) {
-        localStorage.removeItem('swiftdrop_token');
-        localStorage.removeItem('swiftdrop_user');
-        const path = window.location.pathname;
-        if (path !== '/login' && path !== '/register') {
-          const returnTo = `${window.location.pathname}${window.location.search}`;
-          window.location.assign(`/login?return=${encodeURIComponent(returnTo)}`);
-        }
-      }
+    if (axios.isAxiosError(error) && error.response?.status === 401 && !isAuthCall(error.config?.url)) {
+      // The token expired or was revoked (account deactivated, role changed): sign in again.
+      endSessionAndSignIn();
     }
     return Promise.reject(error);
   },

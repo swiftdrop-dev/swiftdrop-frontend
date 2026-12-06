@@ -1,4 +1,5 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { msUntilRenewal, refreshSession, USER_KEY } from '../../../lib/session';
 import { AuthContext } from './authContextValue';
 import type { User } from '../../../types/global.types';
 import { authService, type RegisterData } from '../../../services/auth.service';
@@ -39,6 +40,26 @@ function extractErrorMessage(error: unknown, fallback: string): string {
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(loadStoredUser);
+
+  // D25: renew the 1-hour token 10 minutes before it expires, for as long as the session is allowed to last.
+  // A refused renewal ends the session (refreshSession sends the user to sign in).
+  const [renewals, setRenewals] = useState(0);
+  useEffect(() => {
+    if (!user) return;
+    const wait = msUntilRenewal();
+    if (wait === null) return;
+    const timer = setTimeout(async () => {
+      const fresh = await refreshSession();
+      if (!fresh) {
+        setUser(null);
+        return;
+      }
+      const stored = localStorage.getItem(USER_KEY);
+      if (stored) setUser(JSON.parse(stored) as User);
+      setRenewals((n) => n + 1);
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [user, renewals]);
 
   // ── Login ─────────────────────────────────────────────────
 

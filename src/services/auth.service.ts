@@ -1,5 +1,5 @@
 import { apiClient } from '../lib/api-client';
-import { closeSharedStreams } from '../lib/useEventStream';
+import { clearSession } from '../lib/session';
 import type { UserRole } from '../types/global.types';
 
 // ── Types ─────────────────────────────────────────────────────
@@ -55,10 +55,8 @@ export const authService = {
   },
 
   logout: () => {
-    localStorage.removeItem('swiftdrop_token');
-    localStorage.removeItem('swiftdrop_user');
-    // Drop live streams opened with the old token right away instead of after their grace period.
-    closeSharedStreams();
+    // Drops the stored token and user, and closes live streams opened with the old token right away.
+    clearSession();
   },
 
 };
