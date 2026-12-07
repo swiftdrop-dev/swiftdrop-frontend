@@ -23,6 +23,9 @@ import {
 } from '../../../components/shared/AuthAside';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 
+/** Quick Demo Access buttons: off unless the build sets VITE_ENABLE_DEMO_ACCESS=true. */
+const DEMO_ACCESS_ENABLED = import.meta.env.VITE_ENABLE_DEMO_ACCESS === 'true';
+
 const DEMO_ACCOUNTS: {
   role: UserRole;
   email: string;
@@ -285,7 +288,8 @@ const LoginPage: React.FC = () => {
             loading={googleLoading}
           />
 
-          {/* Demo Accounts */}
+          {/* Demo Accounts: dev/demo builds only (VITE_ENABLE_DEMO_ACCESS=true), never in production */}
+          {DEMO_ACCESS_ENABLED && (
           <div
             style={{
               marginTop: 24,
@@ -347,6 +351,7 @@ const LoginPage: React.FC = () => {
               Select a role to fill its demo email address.
             </p>
           </div>
+          )}
 
           <p className="auth-footer">
             Don't have an account?{' '}

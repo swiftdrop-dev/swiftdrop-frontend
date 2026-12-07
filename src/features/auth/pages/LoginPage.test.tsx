@@ -57,6 +57,12 @@ describe('LoginPage Google OAuth & Regression Tests', () => {
     delete (window as any).google;
   });
 
+  it('does not offer Quick Demo Access or the demo password unless VITE_ENABLE_DEMO_ACCESS is set', () => {
+    renderLoginPage();
+    expect(screen.queryByText('Quick Demo Access')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('@demo.com');
+  });
+
   it('renders Google Sign-In button with proper branding and accessibility', () => {
     renderLoginPage();
 
