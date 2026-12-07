@@ -42,7 +42,8 @@ export interface DispatchJobSummary {
 export interface CourierCandidate {
   courierId: string;
   courierName: string;
-  courierPhone: string;
+  /** D42: candidate lists carry no phone numbers (need-to-know); never rendered here. */
+  courierPhone?: string | null;
   vehicleType: string;
   /** Null when the job has no pickup pin (D13): couriers are then matched by zone, without a distance. */
   distanceKm: number | null;
