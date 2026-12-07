@@ -678,7 +678,6 @@ const AssignCourier: React.FC = () => {
                             )}
                           </div>
                           <div style={{ display: 'flex', gap: 12, fontSize: 12, color: 'var(--text-muted)', marginTop: 2, flexWrap: 'wrap' }}>
-                            <span>{courier.courierPhone}</span>
                             <span>{courier.activeDeliveriesCount} active / {courier.maxCapacity} capacity</span>
                           </div>
                         </div>

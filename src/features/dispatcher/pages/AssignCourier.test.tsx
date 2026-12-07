@@ -93,7 +93,6 @@ function candidate(courier: CourierProfile): CourierCandidate {
   return {
     courierId: courier.id,
     courierName: courier.name,
-    courierPhone: '+94770000000',
     vehicleType: courier.vehicleType || 'MOTORCYCLE',
     distanceKm: 2.4,
     activeDeliveriesCount: 1,
@@ -232,6 +231,22 @@ describe('AssignCourier fleet', () => {
     expect(assign).toBeDisabled();
     await user.click(assign);
     expect(dispatchApi.manualAssign).not.toHaveBeenCalled();
+  });
+
+  it('shows no phone number in the candidate list, even if an older API sends one (D42)', async () => {
+    const user = userEvent.setup();
+    vi.mocked(courierApi.getAllCouriers).mockResolvedValue([availableCourier]);
+    vi.mocked(dispatchApi.getUnassignedQueue).mockResolvedValue(page([pendingJob]));
+    vi.mocked(dispatchApi.getCandidates).mockResolvedValue([
+      { ...candidate(availableCourier), courierPhone: '+94770000000' },
+    ]);
+
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: /Proximity Match/ }));
+
+    expect(await screen.findByRole('button', { name: 'Assign' })).toBeInTheDocument();
+    expect(screen.queryByText('+94770000000')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('+9477');
   });
 
   it('sends an offer through the assignment API and refreshes the fleet', async () => {
